@@ -1,0 +1,10 @@
+{
+  "name": "linkedin",
+  "description": "LinkedIn para agentes de IA: servidor MCP seguro por padrao (so rascunhos), com publicacao em duas etapas confirmada no terminal ou direta, fila de agendamento local e skills para escrever posts. Funciona com qualquer agente que fale MCP.",
+  "version": "0.1.0",
+  "author": {
+    "name": "armandonettox"
+  },
+  "license": "MIT",
+  "keywords": ["linkedin", "posts", "mcp", "skill", "agendamento"]
+}

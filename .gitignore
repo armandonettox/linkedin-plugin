@@ -1,0 +1,17 @@
+# Dados do plugin: rascunhos, fila e sessao do navegador
+data/
+*.log
+
+# Credenciais e tokens: quem le isso publica na conta do LinkedIn
+client.json
+client_secret*.json
+token*.json
+storage_state*.json
+.env
+.env.*
+!.env.example
+
+# Ambientes locais
+.venv/
+__pycache__/
+*.pyc

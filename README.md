@@ -1,0 +1,78 @@
+# linkedin-plugin
+
+LinkedIn for AI agents: an MCP server that is safe by default (drafts only), with two-step or direct publishing, a local scheduling queue and skills for writing posts. It works with any agent that speaks MCP, and also ships as a Claude Code plugin.
+
+Portugues: [README.pt-BR.md](README.pt-BR.md). The guides in `docs/` are in Portuguese.
+
+> Status: text and link posts are published through the API; image, PDF carousel, poll and video are saved as drafts and queued but not published yet. Not yet tested against a real LinkedIn account. See [docs/publicacao.md](docs/publicacao.md).
+
+## What it does
+
+- Creates posts of type text, image, link, document (PDF carousel), poll and video.
+- Keeps drafts locally and schedules posts in a local queue (`run-due` publishes what is due).
+- Publishes in the mode you choose: `draft`, `two-step` or `direct`.
+- Uses the official LinkedIn API by default. A browser backend exists, but it is optional and off.
+
+## Modes
+
+| Mode | What the agent can do |
+|---|---|
+| `draft` (default) | Create and store drafts. Nothing reaches LinkedIn. |
+| `two-step` | Prepare a request. You publish by running `confirm.py` in the terminal and typing `publicar`. |
+| `direct` | Publish by itself. Meant for autonomous agents. Must be chosen explicitly. |
+
+The publishing tools do not exist in a mode that does not allow them.
+
+## Browser backend (optional, off)
+
+`LINKEDIN_BACKEND=browser` only works together with `LINKEDIN_ALLOW_BROWSER=1`. Automating the LinkedIn site can violate its terms and get your account restricted. The official API is the safe path.
+
+## Install
+
+```bash
+git clone https://github.com/armandonettox/linkedin-plugin
+cd linkedin-plugin
+uv sync --project server
+```
+
+Create an app on LinkedIn Developers (product "Share on LinkedIn", scope `w_member_social`, redirect URL `http://127.0.0.1:8765/callback`), then log in through the browser. Either ask your agent to call `start_login`, or run:
+
+```bash
+python server/auth.py login
+```
+
+A browser tab opens, you sign in to LinkedIn and approve, and the token is stored locally. The agent never sees your password or the token.
+
+In `two-step` mode, `confirm.py publish <id>` asks for the word `publicar` in the terminal, or in a local page (`127.0.0.1`) when there is no terminal. An agent with its own browser could click that page; for such agents use `direct`.
+
+Register the server in your agent with `uv --directory <path>/server run main.py`. See [docs/agentes.md](docs/agentes.md).
+
+## Scheduling
+
+LinkedIn has no scheduling API, so the plugin keeps a local queue. Run `python server/fila.py run-due` every few minutes (Task Scheduler, cron or your agent loop): in `draft` mode nothing is published, in `two-step` due posts become confirmation requests, in `direct` they are published. Details in [docs/agendamento.md](docs/agendamento.md).
+
+## Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LINKEDIN_MODE` | `draft` | `draft`, `two-step` or `direct` |
+| `LINKEDIN_BACKEND` | `api` | `api` or `browser` |
+| `LINKEDIN_ALLOW_BROWSER` | unset | Must be `1` to allow the browser backend |
+| `LINKEDIN_API_BASE_URL` | LinkedIn API | Points the server at a fake LinkedIn in tests |
+| `LINKEDIN_DATA_DIR` | `~/.linkedin-plugin` | Where drafts, queue and token live |
+| `LINKEDIN_API_VERSION` | `202606` | LinkedIn API version header (`YYYYMM`) |
+| `LINKEDIN_MEDIA_DIR` | `~/.linkedin-plugin/media` | The only folder images, PDFs and videos are accepted from |
+| `LINKEDIN_CLIENT_ID` | unset | Client ID of your LinkedIn app (or `client.json` in the data folder) |
+| `LINKEDIN_CLIENT_SECRET` | unset | Client secret of your LinkedIn app (or `client.json` in the data folder) |
+| `LINKEDIN_AUTH_BASE_URL` | LinkedIn login site | Points the login at a fake LinkedIn in tests |
+| `LINKEDIN_REDIRECT_PORT` | `8765` | Local port for the login return; must match the redirect URL of the app |
+
+## Tests
+
+```bash
+uv run --project server --frozen python -m unittest discover -s tests -v
+```
+
+## License
+
+MIT

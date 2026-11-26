@@ -1,0 +1,9 @@
+[project]
+name = "linkedin-mcp-server"
+version = "0.1.0"
+description = "Servidor MCP que da a agentes de IA a publicacao de posts no LinkedIn, seguro por padrao (so rascunhos)"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.1",
+    "mcp[cli]>=1.29.0,<2",
+]

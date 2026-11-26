@@ -1,0 +1,17 @@
+{
+  "name": "linkedin-plugin",
+  "description": "LinkedIn para agentes de IA: servidor MCP seguro por padrao, rascunhos, publicacao em duas etapas ou direta, fila de agendamento e skills. Plugin para o Claude Code e servidor MCP para qualquer agente.",
+  "owner": {
+    "name": "armandonettox"
+  },
+  "plugins": [
+    {
+      "name": "linkedin",
+      "description": "Cria posts de texto, imagem, link, carrossel em PDF, enquete e video, agenda numa fila local e publica no modo que voce escolher.",
+      "source": "./",
+      "version": "0.1.0",
+      "license": "MIT",
+      "keywords": ["linkedin", "posts", "mcp", "skill", "agendamento"]
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+"""Servidor MCP do LinkedIn. As ferramentas registradas dependem do modo (seguranca.py)."""
+
+import functools
+
+from mcp.server.fastmcp import FastMCP
+
+import auth
+import erros
+import fila
+import seguranca
+
+mcp = FastMCP("linkedin")
+
+
+def tratar_erros(funcao):
+    """Devolve erro de validacao como resposta da ferramenta, sem derrubar o servidor."""
+
+    @functools.wraps(funcao)
+    def interna(*args, **kwargs):
+        try:
+            return funcao(*args, **kwargs)
+        except (ValueError, erros.ErroDoPlugin, auth.ErroDeLogin) as erro:
+            return {"erro": str(erro)}
+
+    return interna
+
+
+def get_account() -> dict:
+    """Mostra o modo em vigor, o backend (api ou browser), o login e as ferramentas disponiveis."""
+    modo = seguranca.modo_atual()
+    return {
+        "modo": modo,
+        "backend": seguranca.backend_atual(),
+        "login": auth.status(),
+        "ferramentas": list(seguranca.ferramentas_do_modo(modo)),
+    }
+
+
+@tratar_erros
+def start_login(timeout_seconds: int = 300) -> dict:
+    """Abre o navegador para a PESSOA entrar no LinkedIn e autorizar. Espera ate concluir."""
+    return auth.login(tempo=max(30, min(int(timeout_seconds), 600)))
+
+
+def auth_status() -> dict:
+    """Diz se ha login e de quem. Nunca devolve o token."""
+    return auth.status()
+
+
+@tratar_erros
+def create_draft(kind: str, text: str, link: str = "", media_path: str = "", poll_question: str = "",
+                 poll_options: list[str] | None = None, poll_duration: str = "THREE_DAYS",
+                 link_title: str = "") -> dict:
+    """Cria um rascunho local. kind: text, image, link, document, poll ou video.
+
+    image, document e video exigem media_path (arquivo dentro da pasta de midia);
+    link exige link https (link_title e opcional); poll exige poll_question e de 2 a 4 poll_options.
+    Nesta versao a API publica text e link; os demais tipos ficam guardados como rascunho.
+    """
+    return fila.criar_rascunho(kind, text, link, media_path, poll_question, poll_options, poll_duration,
+                               link_title=link_title)
+
+
+def list_drafts() -> dict:
+    """Lista os rascunhos locais e o status de cada um."""
+    return {"rascunhos": fila.listar_rascunhos()}
+
+
+@tratar_erros
+def delete_draft(draft_id: str) -> dict:
+    """Apaga um rascunho local, junto com o agendamento e os pedidos dele."""
+    return fila.apagar_rascunho(draft_id)
+
+
+@tratar_erros
+def schedule_post(draft_id: str, publish_at: str) -> dict:
+    """Poe um rascunho na fila. publish_at em ISO 8601 com fuso (ex: 2026-12-01T09:00:00-03:00)."""
+    return fila.agendar(draft_id, publish_at)
+
+
+def list_queue() -> dict:
+    """Lista os posts agendados, por data."""
+    return {"fila": fila.listar_fila()}
+
+
+@tratar_erros
+def cancel_scheduled(draft_id: str) -> dict:
+    """Tira um post da fila. O rascunho continua guardado."""
+    return fila.cancelar_agendamento(draft_id)
+
+
+@tratar_erros
+def request_publish(draft_id: str) -> dict:
+    """Modo two-step: cria o pedido de publicacao. A pessoa confirma com confirm.py publish <pedido>."""
+    resultado = fila.pedir_publicacao(draft_id)
+    resultado["como_confirmar"] = f"python confirm.py publish {resultado['pedido']}"
+    return resultado
+
+
+def check_pending_publish() -> dict:
+    """Modo two-step: mostra os pedidos que esperam a confirmacao da pessoa."""
+    return {"pedidos": fila.listar_pedidos_pendentes()}
+
+
+@tratar_erros
+def publish_post(draft_id: str) -> dict:
+    """Modo direct: publica o rascunho agora."""
+    return fila.publicar_agora(draft_id)
+
+
+FERRAMENTAS = {
+    "get_account": get_account,
+    "start_login": start_login,
+    "auth_status": auth_status,
+    "create_draft": create_draft,
+    "list_drafts": list_drafts,
+    "delete_draft": delete_draft,
+    "schedule_post": schedule_post,
+    "list_queue": list_queue,
+    "cancel_scheduled": cancel_scheduled,
+    "request_publish": request_publish,
+    "check_pending_publish": check_pending_publish,
+    "publish_post": publish_post,
+}
+
+
+def registrar_ferramentas(modo: str) -> None:
+    """Registra so as ferramentas permitidas no modo. Ferramenta de fora nem existe."""
+    for nome in seguranca.ferramentas_do_modo(modo):
+        mcp.tool(name=nome)(FERRAMENTAS[nome])
+
+
+registrar_ferramentas(seguranca.modo_atual())
+
+if __name__ == "__main__":
+    mcp.run()
