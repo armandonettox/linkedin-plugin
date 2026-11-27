@@ -27,6 +27,12 @@ As ferramentas de publicar nao existem em um modo que nao as permite.
 
 `LINKEDIN_BACKEND=browser` so funciona junto com `LINKEDIN_ALLOW_BROWSER=1`. Automatizar o site do LinkedIn pode violar os termos dele e levar a restricao da sua conta. A API oficial e o caminho seguro.
 
+Como funciona: o plugin abre um perfil proprio do Chrome (separado do seu) e voce entra no LinkedIn nessa janela. O plugin nunca le sua senha nem seus cookies. Instale o extra com `uv sync --project server --extra browser` e rode `python server/navegador.py login`.
+
+- **Ensaio:** `python server/navegador.py ensaio --texto "..."` digita o post na caixa do LinkedIn e confere que o post e publico e que o botao Publicar esta pronto, mas nunca clica em Publicar.
+- **Publicacao:** so posts de texto e de link. O plugin clica em Publicar uma vez, depois de conferir a pagina, o texto exato, a visibilidade publica e um unico botao Publicar habilitado. Se algo ficar incerto depois do clique, o post vai para `failed/` e nunca e repetido sozinho; confira no LinkedIn antes de tentar de novo.
+- Imagem, PDF, enquete e video ainda nao sao publicados pelo backend por navegador.
+
 ## Instalar
 
 ```bash

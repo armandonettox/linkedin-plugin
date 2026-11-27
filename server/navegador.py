@@ -21,7 +21,14 @@ import time
 from datetime import datetime, timezone
 
 import seguranca
-from erros import ErroDePagina, ErroDoPlugin, NavegadorIndisponivel, PublicadorIndisponivel, TipoNaoSuportado
+from erros import (
+    ErroDePagina,
+    ErroDoPlugin,
+    NavegadorIndisponivel,
+    PublicacaoIncerta,
+    PublicadorIndisponivel,
+    TipoNaoSuportado,
+)
 
 ENDERECO_WEB = "https://www.linkedin.com"
 ENDERECO_LOGIN = ENDERECO_WEB + "/login"
@@ -40,6 +47,20 @@ TIPOS_NO_NAVEGADOR = ("text", "link")
 ENDERECOS_SEM_LOGIN = ("/login", "/authwall", "/checkpoint", "/uas/")
 # Rotulos do botao que abre a caixa de post, em portugues e em ingles
 BOTAO_DE_POST = re.compile(r"come[cç]ar (um |uma )?(post|publica[cç][aã]o)|start a post", re.I)
+# Botao de enviar o post, com o nome inteiro (nao confundir com "Post to Anyone").
+# Estes dois padroes vao para o Playwright, que os repassa ao navegador como regex de JavaScript:
+# la \A e \Z nao existem, entao usam ^ e $ (o nome acessivel de um botao nao tem quebra de linha).
+BOTAO_PUBLICAR = re.compile(r"^(publicar|post)$", re.I)
+# Botao que mostra quem pode ver o post, e os rotulos que significam "qualquer pessoa"
+BOTAO_DE_VISIBILIDADE = re.compile(r"^(post to|publicar para|publicar em)\b", re.I)
+VISIBILIDADE_PUBLICA = re.compile(r"\b(anyone|qualquer pessoa|qualquer um)\b", re.I)
+# Aviso que o site mostra depois de publicar, com o link do post
+LINK_DA_PUBLICACAO = re.compile(r"ver publica|view post", re.I)
+URN_NO_LINK = re.compile(r"urn:li:[A-Za-z]+:\d+")
+MENSAGEM_INCERTA = (
+    "o clique em Publicar foi feito, mas o plugin nao conseguiu confirmar o resultado; o post pode ter sido "
+    "publicado. Confira no LinkedIn antes de tentar de novo."
+)
 
 AVISO = (
     "Aviso: automatizar o site do LinkedIn pode violar os termos de uso e levar a restricao da conta. "
@@ -107,6 +128,8 @@ class SessaoPlaywright:
                 "LINKEDIN_BROWSER_CHANNEL=chromium depois de rodar: playwright install chromium"
             ) from erro
         self._pagina = self._contexto.pages[0] if self._contexto.pages else self._contexto.new_page()
+        # Toda acao da pagina falha em vez de esperar sem limite
+        self._pagina.set_default_timeout(ESPERA_DA_PAGINA_MS)
 
     def abrir(self, endereco: str) -> None:
         try:
@@ -165,22 +188,79 @@ class SessaoPlaywright:
                     raise
                 self._pagina.wait_for_timeout(1000)
 
+    def _digitar(self, texto: str) -> None:
+        """Limpa a caixa e digita linha por linha, com Enter entre elas, para manter os paragrafos."""
+        teclado = self._pagina.keyboard
+        teclado.press("ControlOrMeta+A")
+        teclado.press("Delete")
+        for numero, linha in enumerate(texto.split("\n")):
+            if numero:
+                teclado.press("Enter")
+            if linha:
+                teclado.insert_text(linha)
+
+    def conferir_texto(self, texto: str) -> None:
+        """Compara o texto da caixa com o que deveria estar, linha a linha. Nao altera nada."""
+        escrito = self._esperar("o texto na caixa", lambda: self._editor.inner_text())
+        esperado = [linha.strip() for linha in texto.split("\n") if linha.strip()]
+        achado = [linha.strip() for linha in escrito.split("\n") if linha.strip()]
+        if achado != esperado:
+            raise ErroDePagina("o texto nao apareceu na caixa do post como esperado. Nada foi publicado.")
+
     def escrever(self, texto: str) -> None:
-        """Escreve o texto na caixa e confere que ele apareceu. Nao clica em Publicar."""
+        """Escreve o texto na caixa e confere que ele ficou igual. Nao clica em Publicar."""
         # O editor pode ainda estar se montando logo depois de abrir: tenta de novo (nada e enviado)
         ultimo = None
         for _tentativa in range(TENTATIVAS_DE_ESCRITA):
             try:
                 self._esperar("a caixa de texto do post", lambda: self._editor.click(timeout=ESPERA_DA_PAGINA_MS // 3))
-                self._esperar("a caixa de texto do post", lambda: self._editor.fill(texto, timeout=ESPERA_DA_PAGINA_MS // 3))
-                escrito = self._esperar("o texto na caixa", lambda: self._editor.inner_text())
-                if " ".join(texto.split())[:40] in " ".join(escrito.split()):
-                    return
-                ultimo = ErroDePagina("o texto nao apareceu na caixa do post como esperado. Nada foi publicado.")
+                self._esperar("a caixa de texto do post", lambda: self._digitar(texto))
+                self.conferir_texto(texto)
+                return
             except ErroDePagina as erro:
                 ultimo = erro
             self._pagina.wait_for_timeout(1000)
         raise ultimo
+
+    def confirmar_visibilidade_publica(self) -> None:
+        """Confere que o post sera visivel para qualquer pessoa. Sem certeza, nao segue."""
+        botao = self._pagina.get_by_role("button", name=BOTAO_DE_VISIBILIDADE)
+        rotulo = self._esperar("o botao de quem pode ver o post", lambda: botao.first.get_attribute("aria-label") or botao.first.inner_text())
+        if not VISIBILIDADE_PUBLICA.search(rotulo or ""):
+            raise ErroDePagina("o post nao esta configurado como publico para qualquer pessoa. Nada foi publicado.")
+
+    def localizar_botao_publicar(self):
+        """Devolve o botao Publicar, que precisa ser um so, visivel e habilitado."""
+        botao = self._pagina.get_by_role("button", name=BOTAO_PUBLICAR)
+        quantidade = self._esperar("o botao Publicar", lambda: botao.count())
+        if quantidade != 1:
+            raise ErroDePagina(f"achei {quantidade} botoes Publicar em vez de um so. Nada foi publicado.")
+        if not self._esperar("o botao Publicar", lambda: botao.is_enabled()):
+            raise ErroDePagina("o botao Publicar esta desabilitado. Nada foi publicado.")
+        return botao
+
+    def clicar_publicar(self) -> dict:
+        """Clica em Publicar UMA vez. Depois do clique qualquer duvida e resultado incerto, nunca repete."""
+        botao = self.localizar_botao_publicar()
+        try:
+            botao.click(timeout=ESPERA_DA_PAGINA_MS // 3)
+            self._editor.wait_for(state="hidden", timeout=ESPERA_DA_PAGINA_MS)
+        except Exception as erro:
+            raise PublicacaoIncerta(MENSAGEM_INCERTA) from erro
+        return self._ler_link_da_publicacao()
+
+    def _ler_link_da_publicacao(self) -> dict:
+        """Tenta achar o link do post no aviso que o site mostra. Se nao achar, o post saiu mesmo assim."""
+        try:
+            link = self._pagina.get_by_role("link", name=LINK_DA_PUBLICACAO).first
+            href = link.get_attribute("href", timeout=8000) or ""
+        except Exception:
+            return {"urn": "", "url": ""}
+        achado = URN_NO_LINK.search(href)
+        if not href.startswith(("/", endereco_web())) or not achado:
+            return {"urn": "", "url": ""}
+        endereco = href if href.startswith("http") else endereco_web() + href
+        return {"urn": achado.group(0), "url": endereco.split("?")[0]}
 
     def esperar_ate_fechar(self, tempo: int) -> None:
         """Deixa a janela aberta para a pessoa conferir, ate ela fechar ou o tempo acabar."""
@@ -256,10 +336,40 @@ def ensaio(rascunho: dict, tempo: int = TEMPO_PADRAO, abrir=None) -> dict:
         sessao.abrir_feed()
         sessao.abrir_caixa_de_post()
         sessao.escrever(texto)
+        # Confere o que a publicacao conferiria, sem clicar: assim o ensaio prova que o botao existe
+        sessao.confirmar_visibilidade_publica()
+        sessao.localizar_botao_publicar()
         sessao.esperar_ate_fechar(tempo)
     finally:
         sessao.fechar()
-    return {"ensaio": True, "publicado": False, "caracteres": len(texto)}
+    return {
+        "ensaio": True,
+        "publicado": False,
+        "caracteres": len(texto),
+        "visibilidade_publica": True,
+        "botao_publicar_pronto": True,
+    }
+
+
+def publicar(rascunho: dict, abrir=None) -> dict:
+    """Publica um post de texto ou de link pelo site do LinkedIn. Devolve {"urn", "url"}.
+
+    Trava de seguranca: tudo que pode falhar sem enviar nada (pagina, texto, visibilidade, botao) vem
+    ANTES do unico clique em Publicar. Depois do clique, qualquer duvida vira PublicacaoIncerta e o
+    post nao e repetido (a fila manda para failed/).
+    """
+    exigir_liberacao()
+    texto = texto_do_post(rascunho)
+    sessao = (abrir or abrir_sessao)()
+    try:
+        sessao.abrir_feed()
+        sessao.abrir_caixa_de_post()
+        sessao.escrever(texto)
+        sessao.confirmar_visibilidade_publica()
+        sessao.conferir_texto(texto)
+        return sessao.clicar_publicar()
+    finally:
+        sessao.fechar()
 
 
 def status() -> dict:

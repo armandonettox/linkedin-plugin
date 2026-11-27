@@ -32,6 +32,12 @@ class SessaoDeEnsaioFalsa:
     def escrever(self, texto):
         self.passos.append(("escrever", texto))
 
+    def confirmar_visibilidade_publica(self):
+        self.passos.append("visibilidade")
+
+    def localizar_botao_publicar(self):
+        self.passos.append("botao")
+
     def esperar_ate_fechar(self, tempo):
         self.passos.append("esperar")
 
@@ -48,8 +54,17 @@ class TestEnsaioSemNavegador(unittest.TestCase):
     def test_ensaio_escreve_e_espera_sem_publicar(self):
         sessao = SessaoDeEnsaioFalsa()
         resultado = navegador.ensaio({"kind": "text", "text": TEXTO}, tempo=1, abrir=lambda: sessao)
-        self.assertEqual(sessao.passos, ["feed", "caixa", ("escrever", TEXTO), "esperar"])
-        self.assertEqual(resultado, {"ensaio": True, "publicado": False, "caracteres": len(TEXTO)})
+        self.assertEqual(sessao.passos, ["feed", "caixa", ("escrever", TEXTO), "visibilidade", "botao", "esperar"])
+        self.assertEqual(
+            resultado,
+            {
+                "ensaio": True,
+                "publicado": False,
+                "caracteres": len(TEXTO),
+                "visibilidade_publica": True,
+                "botao_publicar_pronto": True,
+            },
+        )
         self.assertTrue(sessao.fechada)
 
     def test_link_vai_no_fim_do_texto(self):

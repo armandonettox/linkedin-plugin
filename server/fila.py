@@ -45,7 +45,11 @@ LINK_VALIDO = re.compile(r"\Ahttps://[^\s/?#]+(?:[/?#]\S*)?\Z")
 
 
 def publicador_padrao(rascunho: dict) -> dict:
-    # Import tardio: listar e agendar nao dependem da API nem do login
+    # Import tardio: listar e agendar nao dependem da API, do navegador nem do login
+    if seguranca.backend_atual() == "browser":
+        import navegador
+
+        return navegador.publicar(rascunho)
     import linkedin_api
 
     return linkedin_api.publicar(rascunho)
