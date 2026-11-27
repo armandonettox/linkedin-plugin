@@ -49,6 +49,15 @@ class TestEstrutura(unittest.TestCase):
                     texto = (pasta / "SKILL.md").read_text(encoding="utf-8")
                     self.assertIn("## Motivacao", texto)
 
+    def test_arquivos_citados_pela_skill_existem_dentro_dela(self):
+        citado = re.compile(r"(?:references|scripts)/[\w.-]+\.(?:md|py)")
+        for pasta in (RAIZ / "skills").iterdir():
+            if pasta.is_dir():
+                texto = (pasta / "SKILL.md").read_text(encoding="utf-8")
+                for caminho in set(citado.findall(texto)):
+                    with self.subTest(skill=pasta.name, arquivo=caminho):
+                        self.assertTrue((pasta / caminho).is_file())
+
     def test_variaveis_estao_nos_dois_readmes(self):
         for readme in ("README.md", "README.pt-BR.md"):
             texto = (RAIZ / readme).read_text(encoding="utf-8")
