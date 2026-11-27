@@ -58,6 +58,8 @@ LinkedIn has no scheduling API, so the plugin keeps a local queue. Run `python s
 | `LINKEDIN_MODE` | `draft` | `draft`, `two-step` or `direct` |
 | `LINKEDIN_BACKEND` | `api` | `api` or `browser` |
 | `LINKEDIN_ALLOW_BROWSER` | unset | Must be `1` to allow the browser backend |
+| `LINKEDIN_WEB_BASE_URL` | LinkedIn site | Points the browser backend at a fake LinkedIn site in tests |
+| `LINKEDIN_BROWSER_CHANNEL` | `chrome` | Browser for the browser backend: `chrome`, `msedge` or `chromium` (the one Playwright downloads) |
 | `LINKEDIN_API_BASE_URL` | LinkedIn API | Points the server at a fake LinkedIn in tests |
 | `LINKEDIN_DATA_DIR` | `~/.linkedin-plugin` | Where drafts, queue and token live |
 | `LINKEDIN_API_VERSION` | `202606` | LinkedIn API version header (`YYYYMM`) |

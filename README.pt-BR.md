@@ -58,6 +58,8 @@ O LinkedIn nao tem API de agendamento, entao o plugin guarda uma fila local. Rod
 | `LINKEDIN_MODE` | `draft` | `draft`, `two-step` ou `direct` |
 | `LINKEDIN_BACKEND` | `api` | `api` ou `browser` |
 | `LINKEDIN_ALLOW_BROWSER` | vazio | Precisa ser `1` para liberar o backend por navegador |
+| `LINKEDIN_WEB_BASE_URL` | site do LinkedIn | Aponta o backend por navegador para um site de mentira nos testes |
+| `LINKEDIN_BROWSER_CHANNEL` | `chrome` | Navegador do backend por navegador: `chrome`, `msedge` ou `chromium` (o que o Playwright baixa) |
 | `LINKEDIN_API_BASE_URL` | API do LinkedIn | Aponta o servidor para um LinkedIn de mentira nos testes |
 | `LINKEDIN_DATA_DIR` | `~/.linkedin-plugin` | Onde ficam rascunhos, fila e token |
 | `LINKEDIN_API_VERSION` | `202606` | Versao da API do LinkedIn no cabecalho (`AAAAMM`) |

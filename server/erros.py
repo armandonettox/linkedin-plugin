@@ -17,5 +17,13 @@ class PublicadorIndisponivel(ErroDoPlugin):
     """Nao da para publicar agora (sem login, login vencido ou modulo ausente)."""
 
 
+class ErroDePagina(ErroDoPlugin):
+    """A pagina do LinkedIn nao tem o que o plugin espera (mudou ou nao carregou); nada foi enviado."""
+
+
+class NavegadorIndisponivel(PublicadorIndisponivel):
+    """O backend de navegador nao pode rodar (nao liberado, sem Playwright ou sem navegador)."""
+
+
 class TipoNaoSuportado(ErroDoPlugin):
     """O tipo de post ainda nao e publicado pela API nesta versao."""

@@ -28,7 +28,7 @@ Servidor MCP de LinkedIn para agentes de IA, tambem empacotado como plugin do Cl
 
 4. **Todo teste de bloqueio tem um irmao que libera,** e os testes apontam a API para um LinkedIn de mentira (`LINKEDIN_API_BASE_URL`) que registra cada publicacao para provar que ela NAO aconteceu. **Motivacao:** um erro de ambiente tambem "bloqueia", e o teste passaria pelo motivo errado.
 
-5. **O modo de navegador e opcional e desligado.** So liga com `LINKEDIN_BACKEND=browser` e `LINKEDIN_ALLOW_BROWSER=1`; sem a liberacao cai em `api`. README e login avisam que automatizar o site pode violar os termos do LinkedIn. **Motivacao:** a API oficial e o caminho seguro para a conta de quem instala; o navegador e uma escolha consciente de risco, nunca um padrao.
+5. **O modo de navegador e opcional e desligado.** So liga com `LINKEDIN_BACKEND=browser` e `LINKEDIN_ALLOW_BROWSER=1`; sem a liberacao cai em `api`. README e login avisam que automatizar o site pode violar os termos do LinkedIn. O navegador usa um perfil so do plugin (`browser-profile`, fora do repositorio): a PESSOA entra no LinkedIn nessa janela, e nem o agente nem o codigo leem senha ou cookies (so se confere que o cookie de sessao existe). O perfil vale como o token da API: ninguem o le nem o copia. **Motivacao:** a API oficial e o caminho seguro para a conta de quem instala; o navegador e uma escolha consciente de risco, nunca um padrao.
 
 6. **Texto, URL e caminho de arquivo sempre validados.** Texto ate 3000 caracteres e nao vazio; URLs so `https`; arquivos de midia so dentro de pastas permitidas, sem `..`; expressoes regulares terminam em `\Z`, nao em `$`. **Motivacao:** `$` aceita um `\n` no final, e um caminho com `..` le arquivo fora da pasta.
 

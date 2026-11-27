@@ -7,3 +7,9 @@ dependencies = [
     "httpx>=0.28.1",
     "mcp[cli]>=1.29.0,<2",
 ]
+
+[project.optional-dependencies]
+# So para o backend de navegador (desligado por padrao)
+browser = [
+    "playwright>=1.49,<2",
+]

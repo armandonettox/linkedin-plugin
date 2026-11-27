@@ -7,9 +7,15 @@ from mcp.server.fastmcp import FastMCP
 import auth
 import erros
 import fila
+import navegador
 import seguranca
 
 mcp = FastMCP("linkedin")
+
+
+def _login_do_backend():
+    """Modulo que cuida do login: o navegador do plugin ou o OAuth da API."""
+    return navegador if seguranca.backend_atual() == "browser" else auth
 
 
 def tratar_erros(funcao):
@@ -31,7 +37,7 @@ def get_account() -> dict:
     return {
         "modo": modo,
         "backend": seguranca.backend_atual(),
-        "login": auth.status(),
+        "login": _login_do_backend().status(),
         "ferramentas": list(seguranca.ferramentas_do_modo(modo)),
     }
 
@@ -39,12 +45,12 @@ def get_account() -> dict:
 @tratar_erros
 def start_login(timeout_seconds: int = 300) -> dict:
     """Abre o navegador para a PESSOA entrar no LinkedIn e autorizar. Espera ate concluir."""
-    return auth.login(tempo=max(30, min(int(timeout_seconds), 600)))
+    return _login_do_backend().login(tempo=max(30, min(int(timeout_seconds), 600)))
 
 
 def auth_status() -> dict:
-    """Diz se ha login e de quem. Nunca devolve o token."""
-    return auth.status()
+    """Diz se ha login e de quem. Nunca devolve o token nem a sessao do navegador."""
+    return _login_do_backend().status()
 
 
 @tratar_erros

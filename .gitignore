@@ -7,6 +7,8 @@ client.json
 client_secret*.json
 token*.json
 storage_state*.json
+browser-profile/
+browser-session.json
 .env
 .env.*
 !.env.example
