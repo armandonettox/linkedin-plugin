@@ -45,6 +45,9 @@ class SessaoDePublicacaoFalsa:
     def escrever(self, texto):
         self._passo("escrever")
 
+    def anexar_imagem(self, caminho):
+        self._passo("anexar")
+
     def confirmar_visibilidade_publica(self):
         self._passo("visibilidade")
 
@@ -72,6 +75,35 @@ class TestPublicarSemNavegador(unittest.TestCase):
         self.assertEqual(resultado["urn"], URN)
         self.assertTrue(sessao.fechada)
 
+    def com_imagem(self):
+        """Rascunho de imagem com um arquivo dentro de uma pasta de midia temporaria."""
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        patcher = mock.patch.dict(os.environ, {"LINKEDIN_MEDIA_DIR": pasta.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (Path(pasta.name) / "capa.png").write_bytes(b"png")
+        return {"kind": "image", "text": TEXTO, "media_path": str(Path(pasta.name) / "capa.png")}
+
+    def test_com_imagem_anexa_antes_de_conferir_e_clicar(self):
+        sessao = SessaoDePublicacaoFalsa()
+        navegador.publicar(self.com_imagem(), abrir=lambda: sessao)
+        self.assertEqual(
+            sessao.chamadas, ["feed", "caixa", "escrever", "anexar", "visibilidade", "conferir", "clicar"]
+        )
+
+    def test_falha_ao_anexar_nunca_clica(self):
+        sessao = SessaoDePublicacaoFalsa(falha_em="anexar")
+        with self.assertRaises(erros.ErroDePagina):
+            navegador.publicar(self.com_imagem(), abrir=lambda: sessao)
+        self.assertNotIn("clicar", sessao.chamadas)
+        self.assertTrue(sessao.fechada)
+
+    def test_texto_sem_imagem_nao_anexa_nada(self):
+        sessao = SessaoDePublicacaoFalsa()
+        navegador.publicar({"kind": "text", "text": TEXTO}, abrir=lambda: sessao)
+        self.assertNotIn("anexar", sessao.chamadas)
+
     def test_falha_antes_do_clique_nunca_clica(self):
         for etapa in ("feed", "caixa", "escrever", "visibilidade", "conferir"):
             with self.subTest(etapa=etapa):
@@ -90,7 +122,7 @@ class TestPublicarSemNavegador(unittest.TestCase):
 
     def test_tipo_vazio_e_sem_liberacao_nem_abrem_o_navegador(self):
         abertos = []
-        for rascunho in ({"kind": "image", "text": TEXTO}, {"kind": "text", "text": "  "}):
+        for rascunho in ({"kind": "document", "text": TEXTO}, {"kind": "text", "text": "  "}):
             with self.assertRaises((erros.TipoNaoSuportado, ValueError)):
                 navegador.publicar(rascunho, abrir=lambda: abertos.append(1))
         with mock.patch.dict(os.environ, {"LINKEDIN_ALLOW_BROWSER": ""}):
@@ -168,6 +200,40 @@ class TestPublicarComNavegadorDeVerdade(unittest.TestCase):
         self.assertEqual(linhas(self.falso.publicados[0]), linhas(TEXTO))
         self.assertEqual(resultado["urn"], URN)
         self.assertTrue(resultado["url"].endswith(f"/feed/update/{URN}/"), resultado["url"])
+
+    def rascunho_com_imagem(self):
+        pasta = Path(self.pasta.name) / "media"
+        pasta.mkdir(exist_ok=True)
+        (pasta / "capa.png").write_bytes(b"png")
+        return {"kind": "image", "text": TEXTO, "media_path": str(pasta / "capa.png")}
+
+    def test_publica_com_a_imagem_anexada(self):
+        navegador.publicar(self.rascunho_com_imagem(), abrir=self.abrir_escondido)
+        self.assertEqual(len(self.falso.publicados), 1)
+        self.assertEqual(self.falso.anexos_publicados, ["capa.png"])
+        self.assertEqual(linhas(self.falso.publicados[0]), linhas(TEXTO))
+
+    def test_post_de_texto_sai_sem_anexo(self):
+        self.publicar()
+        self.assertEqual(self.falso.anexos_publicados, [""])
+
+    def test_imagem_que_nao_aparece_na_caixa_nao_publica(self):
+        self.falso.previa_nao_aparece = True
+        with self.assertRaises(erros.ErroDePagina) as contexto:
+            navegador.publicar(self.rascunho_com_imagem(), abrir=self.abrir_escondido)
+        self.assertIn("imagem nao apareceu", str(contexto.exception))
+        self.assertEqual(self.falso.publicados, [])
+
+    def test_sem_botao_de_midia_nao_publica(self):
+        self.falso.sem_botao_midia = True
+        with self.assertRaises(erros.ErroDePagina):
+            navegador.publicar(self.rascunho_com_imagem(), abrir=self.abrir_escondido)
+        self.assertEqual(self.falso.publicados, [])
+
+    def test_ensaio_de_imagem_anexa_e_nao_clica(self):
+        resultado = navegador.ensaio(self.rascunho_com_imagem(), tempo=1, abrir=self.abrir_escondido)
+        self.assertTrue(resultado["imagem_anexada"])
+        self.assertEqual(self.falso.publicados, [])
 
     def test_visibilidade_em_portugues_tambem_vale(self):
         self.falso.visibilidade = "Publicar para Qualquer pessoa"

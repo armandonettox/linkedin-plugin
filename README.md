@@ -30,8 +30,9 @@ The publishing tools do not exist in a mode that does not allow them.
 How it works: the plugin opens its own Chrome profile (separate from yours) and you log in to LinkedIn in that window. The plugin never reads your password or cookies. Install the extra with `uv sync --project server --extra browser`, then run `python server/navegador.py login`.
 
 - **Rehearsal:** `python server/navegador.py ensaio --texto "..."` types the post in the LinkedIn box and checks that the post is public and the Publish button is ready, but never clicks Publish.
-- **Publishing:** text and link posts only. The plugin clicks Publish once, after checking the page, the exact text, the public visibility and a single enabled Publish button. If anything is unclear after the click, the post goes to `failed/` and is never repeated on its own; check LinkedIn before trying again.
-- Images, PDFs, polls and videos are not published by the browser backend yet.
+- **Publishing:** text, link and image posts. The plugin clicks Publish once, after checking the page, the exact text, the attached image, the public visibility and a single enabled Publish button. If anything is unclear after the click, the post goes to `failed/` and is never repeated on its own; check LinkedIn before trying again.
+- **Scheduling on LinkedIn:** `python server/fila.py agendar-linkedin <draft id> --sim` hands a post that is already in the local queue to LinkedIn's own scheduler (the clock next to Publish), using the date and time from the queue. LinkedIn then keeps the schedule and publishes at that time even if your computer is off; you can see and cancel it in LinkedIn, in the clock dialog under "Agendamento realizado (N)". The plugin types the date and time, and only continues when LinkedIn's own summary line shows exactly that date and time. The post leaves the local queue so it is not published twice. The time zone is the one of your computer.
+- PDFs, polls and videos are not published by the browser backend yet.
 
 ## Install
 

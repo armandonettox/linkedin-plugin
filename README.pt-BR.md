@@ -30,8 +30,9 @@ As ferramentas de publicar nao existem em um modo que nao as permite.
 Como funciona: o plugin abre um perfil proprio do Chrome (separado do seu) e voce entra no LinkedIn nessa janela. O plugin nunca le sua senha nem seus cookies. Instale o extra com `uv sync --project server --extra browser` e rode `python server/navegador.py login`.
 
 - **Ensaio:** `python server/navegador.py ensaio --texto "..."` digita o post na caixa do LinkedIn e confere que o post e publico e que o botao Publicar esta pronto, mas nunca clica em Publicar.
-- **Publicacao:** so posts de texto e de link. O plugin clica em Publicar uma vez, depois de conferir a pagina, o texto exato, a visibilidade publica e um unico botao Publicar habilitado. Se algo ficar incerto depois do clique, o post vai para `failed/` e nunca e repetido sozinho; confira no LinkedIn antes de tentar de novo.
-- Imagem, PDF, enquete e video ainda nao sao publicados pelo backend por navegador.
+- **Publicacao:** posts de texto, de link e de imagem. O plugin clica em Publicar uma vez, depois de conferir a pagina, o texto exato, a imagem anexada, a visibilidade publica e um unico botao Publicar habilitado. Se algo ficar incerto depois do clique, o post vai para `failed/` e nunca e repetido sozinho; confira no LinkedIn antes de tentar de novo.
+- **Agendar no LinkedIn:** `python server/fila.py agendar-linkedin <id do rascunho> --sim` entrega ao agendador do proprio LinkedIn (o relogio ao lado de Publicar) um post que ja esta na fila local, com a data e a hora da fila. O LinkedIn passa a guardar o agendamento e publica no horario mesmo com o seu computador desligado; voce ve e cancela no LinkedIn, na janela do relogio, em "Agendamento realizado (N)". O plugin digita a data e a hora e so segue quando a linha de resumo do proprio LinkedIn mostra exatamente essa data e hora. O post sai da fila local para nao ser publicado duas vezes. O fuso e o do seu computador.
+- PDF, enquete e video ainda nao sao publicados pelo backend por navegador.
 
 ## Instalar
 

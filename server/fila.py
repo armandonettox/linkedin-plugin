@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import seguranca
-from erros import PublicacaoIncerta, PublicadorIndisponivel, TipoNaoSuportado
+from erros import ErroDePagina, PublicacaoIncerta, PublicadorIndisponivel, TipoNaoSuportado
 
 MAX_TENTATIVAS = 3
 TEMPO_TRAVA = 600
@@ -294,6 +294,47 @@ def _publicar(rascunho: dict, publicador) -> dict:
     return resultado
 
 
+def agendador_padrao(rascunho: dict, quando) -> dict:
+    # So o backend de navegador agenda pelo LinkedIn: a API oficial nao tem agendamento
+    if seguranca.backend_atual() != "browser":
+        raise PublicadorIndisponivel("agendar pelo LinkedIn so existe no backend de navegador (LINKEDIN_BACKEND=browser)")
+    import navegador
+
+    return navegador.agendar(rascunho, quando)
+
+
+def agendar_no_linkedin(draft_id: str, agendador=None, confirmado: bool = False, agora=None) -> dict:
+    """Entrega ao proprio LinkedIn um post da fila local, com a data e a hora da fila.
+
+    O LinkedIn passa a guardar o agendamento (visivel e cancelavel no site) e o item sai da fila local,
+    para o run-due nao publicar o mesmo post de novo. Isso compromete o post para uma data futura, entao
+    so vale no modo direct ou com a confirmacao explicita de quem esta no terminal (`confirmado`).
+    """
+    if seguranca.modo_atual() != "direct" and not confirmado:
+        raise ValueError("agendar pelo LinkedIn exige o modo direct ou a confirmacao da pessoa (--sim)")
+    rascunho = carregar_rascunho(draft_id)
+    item = _ler(_arquivo("queue", draft_id))
+    if not item:
+        raise ValueError("o rascunho nao esta na fila local; agende primeiro com schedule_post")
+    quando = datetime.fromisoformat(item["publish_at"])
+    if rascunho["media_path"]:
+        validar_midia(rascunho["kind"], rascunho["media_path"])
+    try:
+        resultado = (agendador or agendador_padrao)(rascunho, quando)
+    except PublicacaoIncerta as erro:
+        # Pode ter sido agendado: sai da fila local sem repetir, e a pessoa confere a lista do LinkedIn
+        _falha_definitiva(rascunho, str(erro))
+        raise
+    agendado = dict(rascunho, linkedin_schedule=resultado, scheduled_on_linkedin_at=_agora().isoformat())
+    _gravar(_arquivo("scheduled_linkedin", draft_id), agendado)
+    _remover(_arquivo("drafts", draft_id))
+    _remover(_arquivo("queue", draft_id))
+    for arquivo in _arquivos("pending") + _arquivos("approved"):
+        if (_ler(arquivo) or {}).get("draft_id") == draft_id:
+            _remover(arquivo)
+    return {"draft_id": draft_id, "publish_at": quando.isoformat(), "agendado_no_linkedin": True}
+
+
 def publicar_agora(draft_id: str, publicador=None) -> dict:
     """Publica um rascunho agora. So no modo direct."""
     if seguranca.modo_atual() != "direct":
@@ -426,10 +467,18 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="comando", required=True)
     sub.add_parser("run-due", help="cuida do que ja venceu, conforme o modo")
     sub.add_parser("list", help="lista a fila")
+    agenda = sub.add_parser("agendar-linkedin", help="entrega um post da fila ao agendador do proprio LinkedIn")
+    agenda.add_argument("draft_id", help="id do rascunho, que ja precisa estar na fila")
+    agenda.add_argument("--sim", action="store_true", help="confirma que a pessoa quer agendar de verdade")
     args = parser.parse_args(argv)
     try:
-        resultado = run_due() if args.comando == "run-due" else listar_fila()
-    except ValueError as erro:
+        if args.comando == "run-due":
+            resultado = run_due()
+        elif args.comando == "agendar-linkedin":
+            resultado = agendar_no_linkedin(args.draft_id, confirmado=args.sim)
+        else:
+            resultado = listar_fila()
+    except (ValueError, PublicadorIndisponivel, PublicacaoIncerta, ErroDePagina) as erro:
         print(f"Erro: {erro}", file=sys.stderr)
         return 1
     print(json.dumps(resultado, ensure_ascii=False, indent=2))

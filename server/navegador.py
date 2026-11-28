@@ -18,7 +18,8 @@ import re
 import shutil
 import sys
 import time
-from datetime import datetime, timezone
+import unicodedata
+from datetime import datetime, timedelta, timezone
 
 import seguranca
 from erros import (
@@ -42,7 +43,7 @@ TENTATIVAS_DE_ESCRITA = 3
 TENTATIVAS_DE_CLIQUE = 3
 # Pausa depois de abrir o feed, para a pagina terminar de montar antes do primeiro clique
 PAUSA_DO_FEED_MS = 4000
-TIPOS_NO_NAVEGADOR = ("text", "link")
+TIPOS_NO_NAVEGADOR = ("text", "link", "image")
 # Enderecos para onde o LinkedIn manda quem nao esta logado
 ENDERECOS_SEM_LOGIN = ("/login", "/authwall", "/checkpoint", "/uas/")
 # Rotulos do botao que abre a caixa de post, em portugues e em ingles
@@ -54,9 +55,37 @@ BOTAO_PUBLICAR = re.compile(r"^(publicar|post)$", re.I)
 # Botao que mostra quem pode ver o post, e os rotulos que significam "qualquer pessoa"
 BOTAO_DE_VISIBILIDADE = re.compile(r"^(post to|publicar para|publicar em)\b", re.I)
 VISIBILIDADE_PUBLICA = re.compile(r"\b(anyone|qualquer pessoa|qualquer um)\b", re.I)
+# Anexar imagem: o botao Midia abre o seletor de arquivo, e o editor de imagem pede Avancar
+BOTAO_DE_MIDIA = re.compile(r"^(m[ií]dia|add media|media)$", re.I)
+BOTAO_AVANCAR = re.compile(r"^(avan[cç]ar|next)$", re.I)
+# Conta as imagens dentro das caixas de dialogo visiveis (a previa do anexo aparece na caixa do post)
+JS_IMAGENS_NOS_DIALOGOS = """() => [...document.querySelectorAll('dialog[open], [role=dialog]')]
+    .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+    .reduce((total, d) => total + d.querySelectorAll('img').length, 0)"""
+# Agendar pelo proprio LinkedIn: o relogio ao lado de Publicar e um LINK (nao um botao) cujo nome, no site
+# em portugues, e "Agendamento realizado". Estes padroes tambem vao para o Playwright (regex de JavaScript).
+# Com posts ja agendados, o nome do relogio ganha o contador: "Agendamento realizado (1)".
+LINK_DO_RELOGIO = re.compile(r"^(agendamento realizado( \(\d+\))?|agendar publica[cç][aã]o|schedule post)$", re.I)
+BOTAO_CONFIRMAR = re.compile(r"^(confirmar|confirm)$", re.I)
+BOTAO_AGENDAR = re.compile(r"^(agendar|schedule)$", re.I)
+PLACEHOLDER_DA_DATA = "dd/mm/aaaa"
+TEXTO_DO_RESUMO = re.compile(r"publica[cç][aã]o em ", re.I)
+# Linha de resumo do site, por exemplo "Publicacao em ter., 1 de dez., 08:30"
+RESUMO_DA_AGENDA = re.compile(
+    r"publica[cç][aã]o em (?P<semana>[^,]+), (?P<dia>\d{1,2}) de (?P<mes>[^.,]+)\.?, (?P<hora>\d{1,2}):(?P<minuto>\d{2})",
+    re.I,
+)
+MESES_ABREVIADOS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+DIAS_ABREVIADOS = ("seg", "ter", "qua", "qui", "sex", "sab", "dom")
+# O LinkedIn recusa horario perto demais; a fila tambem exige esta folga
+ANTECEDENCIA_MINIMA_MINUTOS = 30
 # Aviso que o site mostra depois de publicar, com o link do post
 LINK_DA_PUBLICACAO = re.compile(r"ver publica|view post", re.I)
 URN_NO_LINK = re.compile(r"urn:li:[A-Za-z]+:\d+")
+MENSAGEM_INCERTA_AGENDA = (
+    "o clique em Agendar foi feito, mas o plugin nao conseguiu confirmar o resultado; o post pode ter sido "
+    "agendado. Confira a lista de posts agendados no LinkedIn (o relogio ao lado de Publicar) antes de tentar de novo."
+)
 MENSAGEM_INCERTA = (
     "o clique em Publicar foi feito, mas o plugin nao conseguiu confirmar o resultado; o post pode ter sido "
     "publicado. Confira no LinkedIn antes de tentar de novo."
@@ -222,6 +251,30 @@ class SessaoPlaywright:
             self._pagina.wait_for_timeout(1000)
         raise ultimo
 
+    def _contar_imagens(self) -> int:
+        return self._esperar("a caixa do post", lambda: self._pagina.evaluate(JS_IMAGENS_NOS_DIALOGOS))
+
+    def anexar_imagem(self, caminho: str) -> None:
+        """Anexa a imagem pelo botao Midia e confere que a previa apareceu. Nao clica em Publicar."""
+        antes = self._contar_imagens()
+        botao = self._pagina.get_by_role("button", name=BOTAO_DE_MIDIA)
+
+        def escolher_arquivo():
+            with self._pagina.expect_file_chooser(timeout=ESPERA_DA_PAGINA_MS // 3) as escolha:
+                botao.first.click()
+            escolha.value.set_files(caminho)
+
+        self._esperar("o botao de midia", escolher_arquivo)
+        avancar = self._pagina.get_by_role("button", name=BOTAO_AVANCAR)
+        self._esperar("o botao Avancar do editor de imagem", lambda: avancar.first.click(timeout=ESPERA_DA_PAGINA_MS))
+        self._esperar("o fim do editor de imagem", lambda: avancar.first.wait_for(state="hidden", timeout=ESPERA_DA_PAGINA_MS))
+        # A previa pode levar um instante para aparecer na caixa do post
+        for _tentativa in range(10):
+            if self._contar_imagens() > antes:
+                return
+            self._pagina.wait_for_timeout(500)
+        raise ErroDePagina("a imagem nao apareceu na caixa do post como esperado. Nada foi publicado.")
+
     def confirmar_visibilidade_publica(self) -> None:
         """Confere que o post sera visivel para qualquer pessoa. Sem certeza, nao segue."""
         botao = self._pagina.get_by_role("button", name=BOTAO_DE_VISIBILIDADE)
@@ -261,6 +314,91 @@ class SessaoPlaywright:
             return {"urn": "", "url": ""}
         endereco = href if href.startswith("http") else endereco_web() + href
         return {"urn": achado.group(0), "url": endereco.split("?")[0]}
+
+    def _ler_resumo_da_agenda(self) -> str:
+        resumo = self._pagina.get_by_text(TEXTO_DO_RESUMO).first
+        return self._esperar("a linha com a data do agendamento", lambda: resumo.inner_text())
+
+    def definir_agendamento(self, quando) -> None:
+        """Abre o relogio, digita data e hora e confirma. So segue se a linha de resumo do site bater.
+
+        `quando` e a hora local de quem usa o navegador. Nada e agendado aqui: o clique final fica em
+        clicar_agendar().
+        """
+        # So dentro da caixa de post: links com nome numerico existem fora dela
+        relogio = self._pagina.locator("dialog[open], [role=dialog]").get_by_role("link", name=LINK_DO_RELOGIO)
+        quantidade = self._esperar("o relogio de agendar", lambda: relogio.count())
+        if quantidade != 1:
+            raise ErroDePagina(f"achei {quantidade} relogios de agendar em vez de um so. Nada foi agendado.")
+        self._esperar("o relogio de agendar", lambda: relogio.first.click(timeout=ESPERA_DA_PAGINA_MS // 3))
+        campo_data = self._pagina.locator(f'input[placeholder="{PLACEHOLDER_DA_DATA}"]').first
+        self._esperar("o campo de data", lambda: campo_data.wait_for(timeout=ESPERA_DA_PAGINA_MS // 3))
+        campos = self._pagina.locator("dialog[open] input, [role=dialog] input").filter(visible=True)
+        campo_hora = campos.nth(1)
+        teclado = self._pagina.keyboard
+        # O campo da hora as vezes nao pega o que foi digitado e fica no valor padrao: digita de novo e so
+        # segue quando a linha de resumo do site mostrar exatamente a data e a hora pedidas
+        ultimo = None
+        for _tentativa in range(TENTATIVAS_DE_ESCRITA):
+            for campo, valor in ((campo_data, quando.strftime("%d/%m/%Y")), (campo_hora, quando.strftime("%H:%M"))):
+                self._esperar("o campo de data e hora", lambda: campo.click(timeout=ESPERA_DA_PAGINA_MS // 3))
+                teclado.press("ControlOrMeta+A")
+                teclado.insert_text(valor)
+                teclado.press("Tab")
+                self._pagina.wait_for_timeout(600)
+            self._pagina.wait_for_timeout(600)
+            try:
+                self._conferir_resumo(quando)
+                ultimo = None
+                break
+            except ErroDePagina as erro:
+                ultimo = erro
+        if ultimo:
+            raise ultimo
+        confirmar = self._pagina.get_by_role("button", name=BOTAO_CONFIRMAR)
+        self._esperar("o botao Confirmar do agendamento", lambda: confirmar.first.click(timeout=ESPERA_DA_PAGINA_MS // 3))
+        self._esperar("o fim da janela de agendar", lambda: confirmar.first.wait_for(state="hidden", timeout=ESPERA_DA_PAGINA_MS))
+        self._pagina.wait_for_timeout(500)
+        self._conferir_resumo(quando)
+
+    def _conferir_resumo(self, quando) -> None:
+        resumo = self._ler_resumo_da_agenda()
+        achado = RESUMO_DA_AGENDA.search(resumo)
+        if not achado:
+            raise ErroDePagina("nao consegui ler a data do agendamento na tela do LinkedIn. Nada foi agendado.")
+        semana = unicodedata.normalize("NFD", achado.group("semana")).encode("ascii", "ignore").decode().lower()[:3]
+        mes = unicodedata.normalize("NFD", achado.group("mes")).encode("ascii", "ignore").decode().lower()[:3]
+        confere = (
+            semana == DIAS_ABREVIADOS[quando.weekday()]
+            and int(achado.group("dia")) == quando.day
+            and mes == MESES_ABREVIADOS[quando.month - 1]
+            and int(achado.group("hora")) == quando.hour
+            and int(achado.group("minuto")) == quando.minute
+        )
+        if not confere:
+            raise ErroDePagina(
+                f"a data que o LinkedIn mostra ({' '.join(resumo.split())[:60]}) nao e a pedida. Nada foi agendado."
+            )
+
+    def localizar_botao_agendar(self):
+        """Devolve o botao final Agendar, que precisa ser um so, visivel e habilitado."""
+        botao = self._pagina.get_by_role("button", name=BOTAO_AGENDAR)
+        quantidade = self._esperar("o botao Agendar", lambda: botao.count())
+        if quantidade != 1:
+            raise ErroDePagina(f"achei {quantidade} botoes Agendar em vez de um so. Nada foi agendado.")
+        if not self._esperar("o botao Agendar", lambda: botao.is_enabled()):
+            raise ErroDePagina("o botao Agendar esta desabilitado. Nada foi agendado.")
+        return botao
+
+    def clicar_agendar(self) -> dict:
+        """Clica em Agendar UMA vez. Depois do clique qualquer duvida e resultado incerto, nunca repete."""
+        botao = self.localizar_botao_agendar()
+        try:
+            botao.click(timeout=ESPERA_DA_PAGINA_MS // 3)
+            self._editor.wait_for(state="hidden", timeout=ESPERA_DA_PAGINA_MS)
+        except Exception as erro:
+            raise PublicacaoIncerta(MENSAGEM_INCERTA_AGENDA) from erro
+        return {"agendado": True}
 
     def esperar_ate_fechar(self, tempo: int) -> None:
         """Deixa a janela aberta para a pessoa conferir, ate ela fechar ou o tempo acabar."""
@@ -314,7 +452,7 @@ def login(tempo: int = TEMPO_PADRAO, abrir=None, dormir=time.sleep) -> dict:
 
 
 def texto_do_post(rascunho: dict) -> str:
-    """Texto que vai na caixa do site. So texto e link por enquanto; o link vai no fim do texto."""
+    """Texto que vai na caixa do site. Texto, link e imagem; o link vai no fim do texto."""
     tipo = rascunho.get("kind")
     if tipo not in TIPOS_NO_NAVEGADOR:
         raise TipoNaoSuportado(f"o tipo {tipo} ainda nao e publicado pelo navegador nesta versao")
@@ -324,31 +462,92 @@ def texto_do_post(rascunho: dict) -> str:
     return texto
 
 
-def ensaio(rascunho: dict, tempo: int = TEMPO_PADRAO, abrir=None) -> dict:
-    """Escreve o post na caixa do LinkedIn e PARA: nunca clica em Publicar.
+def imagem_do_post(rascunho: dict) -> str:
+    """Caminho da imagem do rascunho, conferido de novo contra a pasta de midia. Vazio se nao ha imagem."""
+    if rascunho.get("kind") != "image":
+        return ""
+    import fila
 
-    A janela fica aberta para a pessoa conferir. Ao fechar a janela, o rascunho do site e descartado.
+    return fila.validar_midia("image", rascunho.get("media_path", ""))
+
+
+def horario_local(quando, agora=None):
+    """Converte para o fuso do computador (o que o navegador usa) e exige folga de antecedencia."""
+    if not isinstance(quando, datetime) or quando.tzinfo is None:
+        raise ValueError("o horario do agendamento precisa ter fuso (por exemplo -03:00)")
+    agora = agora or datetime.now(timezone.utc)
+    if quando <= agora + timedelta(minutes=ANTECEDENCIA_MINIMA_MINUTOS):
+        raise ValueError(f"o horario precisa estar pelo menos {ANTECEDENCIA_MINIMA_MINUTOS} minutos no futuro")
+    return quando.astimezone()
+
+
+def ensaio(rascunho: dict, tempo: int = TEMPO_PADRAO, abrir=None, quando=None) -> dict:
+    """Escreve o post na caixa do LinkedIn e PARA: nunca clica em Publicar nem em Agendar.
+
+    Com `quando`, tambem preenche e confirma a data e a hora do agendamento (o botao final Agendar so e
+    localizado, nunca clicado). A janela fica aberta para a pessoa conferir. Ao fechar a janela, o
+    rascunho do site e descartado.
     """
     exigir_liberacao()
     texto = texto_do_post(rascunho)
+    imagem = imagem_do_post(rascunho)
+    local = horario_local(quando) if quando else None
     sessao = (abrir or abrir_sessao)()
     try:
         sessao.abrir_feed()
         sessao.abrir_caixa_de_post()
         sessao.escrever(texto)
+        if imagem:
+            sessao.anexar_imagem(imagem)
+            sessao.conferir_texto(texto)
         # Confere o que a publicacao conferiria, sem clicar: assim o ensaio prova que o botao existe
         sessao.confirmar_visibilidade_publica()
         sessao.localizar_botao_publicar()
+        if local:
+            sessao.definir_agendamento(local)
+            sessao.localizar_botao_agendar()
         sessao.esperar_ate_fechar(tempo)
     finally:
         sessao.fechar()
     return {
         "ensaio": True,
         "publicado": False,
+        "agendado": False,
         "caracteres": len(texto),
         "visibilidade_publica": True,
         "botao_publicar_pronto": True,
+        "imagem_anexada": bool(imagem),
+        "agendamento_conferido": bool(local),
     }
+
+
+def agendar(rascunho: dict, quando, abrir=None, agora=None) -> dict:
+    """Agenda um post de texto, link ou imagem pelo relogio do proprio LinkedIn. Devolve {"agendado", "para"}.
+
+    O LinkedIn guarda o agendamento e publica no horario, mesmo com o computador desligado; a pessoa ve e
+    cancela na lista de agendados do site. Trava de seguranca igual a de publicar: tudo que pode falhar sem
+    enviar nada (pagina, texto, imagem, visibilidade, data lida na tela) vem ANTES do unico clique em
+    Agendar, e depois dele qualquer duvida vira PublicacaoIncerta, sem repetir.
+    """
+    exigir_liberacao()
+    texto = texto_do_post(rascunho)
+    imagem = imagem_do_post(rascunho)
+    local = horario_local(quando, agora)
+    sessao = (abrir or abrir_sessao)()
+    try:
+        sessao.abrir_feed()
+        sessao.abrir_caixa_de_post()
+        sessao.escrever(texto)
+        if imagem:
+            sessao.anexar_imagem(imagem)
+        sessao.confirmar_visibilidade_publica()
+        sessao.conferir_texto(texto)
+        sessao.definir_agendamento(local)
+        sessao.conferir_texto(texto)
+        sessao.clicar_agendar()
+        return {"agendado": True, "para": quando.isoformat()}
+    finally:
+        sessao.fechar()
 
 
 def publicar(rascunho: dict, abrir=None) -> dict:
@@ -360,11 +559,14 @@ def publicar(rascunho: dict, abrir=None) -> dict:
     """
     exigir_liberacao()
     texto = texto_do_post(rascunho)
+    imagem = imagem_do_post(rascunho)
     sessao = (abrir or abrir_sessao)()
     try:
         sessao.abrir_feed()
         sessao.abrir_caixa_de_post()
         sessao.escrever(texto)
+        if imagem:
+            sessao.anexar_imagem(imagem)
         sessao.confirmar_visibilidade_publica()
         sessao.conferir_texto(texto)
         return sessao.clicar_publicar()
@@ -409,6 +611,7 @@ def main(argv=None) -> int:
     parser.add_argument("--tempo", type=int, default=TEMPO_PADRAO, help="segundos de espera (login ou ensaio)")
     parser.add_argument("--texto", help="ensaio: texto do post, sem criar rascunho")
     parser.add_argument("--rascunho", help="ensaio: id de um rascunho existente")
+    parser.add_argument("--quando", help="ensaio: data e hora com fuso (ISO) para conferir o agendamento sem agendar")
     args = parser.parse_args(argv)
     try:
         if args.comando == "login":
@@ -427,7 +630,8 @@ def main(argv=None) -> int:
             print(AVISO)
             print("Ensaio: o texto sera escrito na caixa do LinkedIn e NADA sera publicado.")
             print("Confira na tela e feche a janela quando terminar.")
-            resultado = ensaio(rascunho, tempo=args.tempo)
+            quando = datetime.fromisoformat(args.quando) if args.quando else None
+            resultado = ensaio(rascunho, tempo=args.tempo, quando=quando)
         elif args.comando == "status":
             resultado = status()
         else:

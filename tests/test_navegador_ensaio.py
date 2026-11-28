@@ -32,6 +32,12 @@ class SessaoDeEnsaioFalsa:
     def escrever(self, texto):
         self.passos.append(("escrever", texto))
 
+    def anexar_imagem(self, caminho):
+        self.passos.append(("anexar", caminho))
+
+    def conferir_texto(self, texto):
+        self.passos.append("conferir")
+
     def confirmar_visibilidade_publica(self):
         self.passos.append("visibilidade")
 
@@ -60,12 +66,36 @@ class TestEnsaioSemNavegador(unittest.TestCase):
             {
                 "ensaio": True,
                 "publicado": False,
+                "agendado": False,
                 "caracteres": len(TEXTO),
                 "visibilidade_publica": True,
                 "botao_publicar_pronto": True,
+                "imagem_anexada": False,
+                "agendamento_conferido": False,
             },
         )
         self.assertTrue(sessao.fechada)
+
+    def test_ensaio_de_imagem_anexa_a_imagem_e_nao_publica(self):
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict(os.environ, {"LINKEDIN_MEDIA_DIR": pasta}):
+            (Path(pasta) / "capa.png").write_bytes(b"png")
+            sessao = SessaoDeEnsaioFalsa()
+            resultado = navegador.ensaio(
+                {"kind": "image", "text": TEXTO, "media_path": str(Path(pasta) / "capa.png")}, 1, lambda: sessao
+            )
+        self.assertTrue(resultado["imagem_anexada"])
+        self.assertEqual([p[0] for p in sessao.passos if isinstance(p, tuple)], ["escrever", "anexar"])
+        self.assertFalse(resultado["publicado"])
+
+    def test_imagem_fora_da_pasta_de_midia_nem_abre_o_navegador(self):
+        abertos = []
+        with tempfile.TemporaryDirectory() as midia, tempfile.TemporaryDirectory() as fora:
+            (Path(fora) / "capa.png").write_bytes(b"png")
+            with mock.patch.dict(os.environ, {"LINKEDIN_MEDIA_DIR": midia}):
+                for caminho in (str(Path(fora) / "capa.png"), "", "nao-existe.png"):
+                    with self.assertRaises(ValueError):
+                        navegador.ensaio({"kind": "image", "text": TEXTO, "media_path": caminho}, 1, lambda: abertos.append(1))
+        self.assertEqual(abertos, [])
 
     def test_link_vai_no_fim_do_texto(self):
         sessao = SessaoDeEnsaioFalsa()
@@ -74,7 +104,7 @@ class TestEnsaioSemNavegador(unittest.TestCase):
 
     def test_tipo_nao_suportado_nem_abre_o_navegador(self):
         abertos = []
-        for tipo in ("image", "document", "poll", "video"):
+        for tipo in ("document", "poll", "video"):
             with self.assertRaises(erros.TipoNaoSuportado):
                 navegador.ensaio({"kind": tipo, "text": TEXTO}, 1, lambda: abertos.append(1))
         self.assertEqual(abertos, [])
