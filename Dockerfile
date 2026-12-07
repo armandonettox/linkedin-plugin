@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
     DISPLAY=:99
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends xvfb x11vnc tini \
+    && apt-get install -y --no-install-recommends xvfb x11vnc tini libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir uv
 
