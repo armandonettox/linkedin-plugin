@@ -54,7 +54,7 @@ class TestEstrutura(unittest.TestCase):
                     self.assertIn("## Motivacao", texto)
 
     def test_arquivos_citados_pela_skill_existem_dentro_dela(self):
-        citado = re.compile(r"(?:references|scripts)/[\w.-]+\.(?:md|py)")
+        citado = re.compile(r"(?:references|scripts)/[\w.-]+\.(?:md|py|sh)")
         for pasta in (RAIZ / "skills").iterdir():
             if pasta.is_dir():
                 texto = (pasta / "SKILL.md").read_text(encoding="utf-8")

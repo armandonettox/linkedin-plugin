@@ -54,6 +54,20 @@ No modo `two-step`, `confirm.py publish <id>` pede a palavra `publicar` no termi
 
 Registre o servidor no seu agente com `uv --directory <caminho>/server run main.py`. Veja [docs/agentes.md](docs/agentes.md).
 
+## Instalar no OpenBot
+
+O OpenBot consegue instalar o plugin sozinho. Mande este prompt para ele:
+
+```text
+Instale o servidor MCP linkedin-plugin no seu proprio ambiente.
+1. Clone https://github.com/armandonettox/linkedin-plugin em ~/linkedin-plugin. Se a pasta ja existir, rode git pull --ff-only nela.
+2. Leia skills/instalar-no-openbot/SKILL.md nessa pasta e siga passo a passo.
+3. Mantenha o modo de publicacao em draft. Nao publique nem agende nada.
+4. Nunca peca a minha senha do LinkedIn: eu mesmo entro na janela do navegador. Avise sempre que eu precisar fazer algo.
+```
+
+A skill instala o `uv`, as dependencias e o Chromium nas pastas do proprio agente (sem root), cadastra o servidor por stdio e espera voce entrar no LinkedIn. A janela do login abre na tela do agente no OpenBot, entao voce precisa de um jeito de ver essa tela; sem tela visivel a skill para e avisa. Ela usa o backend de navegador, com o risco descrito acima.
+
 ## Agendamento
 
 O LinkedIn nao tem API de agendamento, entao o plugin guarda uma fila local. Rode `python server/fila.py run-due` a cada poucos minutos (Agendador de Tarefas, cron ou o ciclo do seu agente): no modo `draft` nada e publicado, no `two-step` os posts vencidos viram pedidos de confirmacao, no `direct` sao publicados. Detalhes em [docs/agendamento.md](docs/agendamento.md).

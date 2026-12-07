@@ -54,6 +54,20 @@ In `two-step` mode, `confirm.py publish <id>` asks for the word `publicar` in th
 
 Register the server in your agent with `uv --directory <path>/server run main.py`. See [docs/agentes.md](docs/agentes.md).
 
+## Install in OpenBot
+
+OpenBot can install the plugin by itself. Send it this prompt:
+
+```text
+Install the linkedin-plugin MCP server in your own environment.
+1. Clone https://github.com/armandonettox/linkedin-plugin into ~/linkedin-plugin. If the folder already exists, run git pull --ff-only there instead.
+2. Read skills/instalar-no-openbot/SKILL.md in that folder and follow it step by step.
+3. Keep the publishing mode on draft. Do not publish or schedule anything.
+4. Never ask for my LinkedIn password: I will sign in myself in the browser window. Tell me whenever I have to do something.
+```
+
+The skill installs `uv`, the dependencies and Chromium in the agent's own folders (no root), registers the server over stdio and waits for you to sign in. The sign-in window opens on the agent display of OpenBot, so you need a way to see that screen; with no visible display the skill stops and says so. It uses the browser backend, with the risk described above.
+
 ## Scheduling
 
 LinkedIn has no scheduling API, so the plugin keeps a local queue. Run `python server/fila.py run-due` every few minutes (Task Scheduler, cron or your agent loop): in `draft` mode nothing is published, in `two-step` due posts become confirmation requests, in `direct` they are published. Details in [docs/agendamento.md](docs/agendamento.md).

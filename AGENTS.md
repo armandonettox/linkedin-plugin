@@ -8,7 +8,7 @@ Servidor MCP de LinkedIn para agentes de IA, tambem empacotado como plugin do Cl
 
 ## Mapa
 - `server/`: `main.py` (ferramentas MCP, registradas por modo), `seguranca.py` (modos, validacao), `linkedin_api.py` (API REST: publica texto e link), `erros.py` (erros comuns), `auth.py` (login OAuth pelo navegador, status, logout), `confirm.py` (confirmacao no terminal ou em pagina local), `fila.py` (agendamento local e `run-due`), `navegador.py` (backend opcional, desligado).
-- `skills/`: `instalar-linkedin`, `usar-linkedin-mcp`, `escrever-post-linkedin`, `planejar-conteudo-linkedin`.
+- `skills/`: `instalar-linkedin`, `instalar-no-openbot` (instala do zero no ambiente do OpenBot, com scripts `.sh`), `usar-linkedin-mcp`, `escrever-post-linkedin`, `planejar-conteudo-linkedin`.
 - `commands/`: `status`, `rascunho`, `fila`, `modo`, `atualizar`.
 - `hooks/`: `hooks.json` e `pre_publish_guard.py`, que conferem o texto antes de qualquer publicacao no Claude Code.
 - `tests/`: testes, com um LinkedIn de mentira (a criar em `linkedin_falso.py`).

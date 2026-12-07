@@ -13,6 +13,8 @@ Cadastre o servidor na configuracao de MCP do Codex, com o comando acima e a var
 ## OpenBot e GrokBot
 Agentes autonomos: aqui faz sentido `LINKEDIN_MODE=direct`. Ligue o `run-due` no ciclo do agente para publicar a fila.
 
+Instalacao dentro do proprio OpenBot: a skill `skills/instalar-no-openbot/SKILL.md` instala tudo no ambiente do agente (sem root) e cadastra o servidor por stdio; o prompt que dispara a skill esta no README. Ela deixa o modo em `draft`.
+
 Login sem terminal: o agente chama `start_login`, o navegador abre, voce entra no LinkedIn e autoriza. O agente nao ve a senha nem o token. Se o agente tem navegador proprio, ele pode abrir a pagina, mas quem digita a senha e autoriza e voce.
 
 ## Antigravity e outros
