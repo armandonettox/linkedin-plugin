@@ -92,6 +92,8 @@ LinkedIn has no scheduling API, so the plugin keeps a local queue. Run `python s
 | `LINKEDIN_TRANSPORT` | `stdio` | `stdio` or `streamable-http` (MCP over HTTP, for an agent in another container) |
 | `LINKEDIN_HTTP_HOST` | `127.0.0.1` | Address the HTTP transport listens on; outside 127.0.0.1 it needs `LINKEDIN_HTTP_ALLOWED_HOSTS` |
 | `LINKEDIN_HTTP_PORT` | `8780` | Port of the HTTP transport |
+| `LINKEDIN_LOGIN_VNC` | unset | Set to `1` on a server with no screen (the container image): `start_login` returns at once with a noVNC address and a temporary VNC password, and you sign in through an SSH tunnel |
+| `LINKEDIN_LOGIN_VNC_PORT` | `6080` | Port of the noVNC page inside the container |
 | `LINKEDIN_HTTP_ALLOWED_HOSTS` | unset | Comma-separated Host names (with port) the HTTP transport accepts; there is no login, so keep the port on a private network |
 
 ## Tests

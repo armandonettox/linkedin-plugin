@@ -9,6 +9,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 import auth
 import erros
 import fila
+import login_vnc
 import navegador
 import seguranca
 
@@ -33,26 +34,38 @@ def tratar_erros(funcao):
     return interna
 
 
+def _status_do_login() -> dict:
+    """Status do login, com o andamento do login por noVNC quando houve uma sessao dele."""
+    return {**_login_do_backend().status(), **login_vnc.estado()}
+
+
 def get_account() -> dict:
     """Mostra o modo em vigor, o backend (api ou browser), o login e as ferramentas disponiveis."""
     modo = seguranca.modo_atual()
     return {
         "modo": modo,
         "backend": seguranca.backend_atual(),
-        "login": _login_do_backend().status(),
+        "login": _status_do_login(),
         "ferramentas": list(seguranca.ferramentas_do_modo(modo)),
     }
 
 
 @tratar_erros
 def start_login(timeout_seconds: int = 300) -> dict:
-    """Abre o navegador para a PESSOA entrar no LinkedIn e autorizar. Espera ate concluir."""
-    return _login_do_backend().login(tempo=max(30, min(int(timeout_seconds), 600)))
+    """Abre o navegador para a PESSOA entrar no LinkedIn e autorizar.
+
+    Normalmente espera ate concluir. Com o login por noVNC ligado (servidor sem tela), responde na hora
+    com o endereco e a senha temporaria do VNC: repasse os dois a pessoa e confirme depois com auth_status.
+    """
+    tempo = max(30, min(int(timeout_seconds), 600))
+    if login_vnc.habilitado() and seguranca.backend_atual() == "browser":
+        return login_vnc.iniciar(tempo)
+    return _login_do_backend().login(tempo=tempo)
 
 
 def auth_status() -> dict:
     """Diz se ha login e de quem. Nunca devolve o token nem a sessao do navegador."""
-    return _login_do_backend().status()
+    return _status_do_login()
 
 
 @tratar_erros

@@ -92,6 +92,8 @@ O LinkedIn nao tem API de agendamento, entao o plugin guarda uma fila local. Rod
 | `LINKEDIN_TRANSPORT` | `stdio` | `stdio` ou `streamable-http` (MCP por HTTP, para um agente em outro container) |
 | `LINKEDIN_HTTP_HOST` | `127.0.0.1` | Endereco em que o transporte HTTP escuta; fora do 127.0.0.1 exige `LINKEDIN_HTTP_ALLOWED_HOSTS` |
 | `LINKEDIN_HTTP_PORT` | `8780` | Porta do transporte HTTP |
+| `LINKEDIN_LOGIN_VNC` | vazio | Valor `1` num servidor sem tela (a imagem do container): `start_login` responde na hora com um endereco noVNC e uma senha temporaria de VNC, e voce entra por um tunel SSH |
+| `LINKEDIN_LOGIN_VNC_PORT` | `6080` | Porta da pagina noVNC dentro do container |
 | `LINKEDIN_HTTP_ALLOWED_HOSTS` | vazio | Nomes de Host (com porta) aceitos pelo transporte HTTP, separados por virgula; nao ha login, entao deixe a porta numa rede privada |
 
 ## Testes
