@@ -1,8 +1,10 @@
 """Servidor MCP do LinkedIn. As ferramentas registradas dependem do modo (seguranca.py)."""
 
 import functools
+import os
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 import auth
 import erros
@@ -138,5 +140,34 @@ def registrar_ferramentas(modo: str) -> None:
 
 registrar_ferramentas(seguranca.modo_atual())
 
+ENDERECOS_LOCAIS = ("127.0.0.1", "localhost", "::1")
+
+
+def configurar_transporte(ambiente=None) -> str:
+    """Escolhe como o servidor fala MCP: stdio (padrao) ou streamable-http numa rede privada.
+
+    No modo HTTP o servidor nao tem login proprio: quem alcanca a porta usa as ferramentas do modo.
+    Por isso so escuta fora do 127.0.0.1 quando LINKEDIN_HTTP_ALLOWED_HOSTS diz quais nomes aceita.
+    """
+    ambiente = os.environ if ambiente is None else ambiente
+    transporte = ambiente.get("LINKEDIN_TRANSPORT", "stdio").strip().lower()
+    if transporte == "stdio":
+        return "stdio"
+    if transporte != "streamable-http":
+        raise ValueError("LINKEDIN_TRANSPORT deve ser stdio ou streamable-http")
+    endereco = ambiente.get("LINKEDIN_HTTP_HOST", "127.0.0.1").strip()
+    porta = int(ambiente.get("LINKEDIN_HTTP_PORT", "8780"))
+    aceitos = [h.strip() for h in ambiente.get("LINKEDIN_HTTP_ALLOWED_HOSTS", "").split(",") if h.strip()]
+    if endereco not in ENDERECOS_LOCAIS and not aceitos:
+        raise ValueError("para escutar fora do 127.0.0.1 defina LINKEDIN_HTTP_ALLOWED_HOSTS (nomes aceitos, com porta)")
+    mcp.settings.host = endereco
+    mcp.settings.port = porta
+    if aceitos:
+        mcp.settings.transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True, allowed_hosts=aceitos
+        )
+    return "streamable-http"
+
+
 if __name__ == "__main__":
-    mcp.run()
+    mcp.run(transport=configurar_transporte())

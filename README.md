@@ -75,6 +75,10 @@ LinkedIn has no scheduling API, so the plugin keeps a local queue. Run `python s
 | `LINKEDIN_CLIENT_SECRET` | unset | Client secret of your LinkedIn app (or `client.json` in the data folder) |
 | `LINKEDIN_AUTH_BASE_URL` | LinkedIn login site | Points the login at a fake LinkedIn in tests |
 | `LINKEDIN_REDIRECT_PORT` | `8765` | Local port for the login return; must match the redirect URL of the app |
+| `LINKEDIN_TRANSPORT` | `stdio` | `stdio` or `streamable-http` (MCP over HTTP, for an agent in another container) |
+| `LINKEDIN_HTTP_HOST` | `127.0.0.1` | Address the HTTP transport listens on; outside 127.0.0.1 it needs `LINKEDIN_HTTP_ALLOWED_HOSTS` |
+| `LINKEDIN_HTTP_PORT` | `8780` | Port of the HTTP transport |
+| `LINKEDIN_HTTP_ALLOWED_HOSTS` | unset | Comma-separated Host names (with port) the HTTP transport accepts; there is no login, so keep the port on a private network |
 
 ## Tests
 

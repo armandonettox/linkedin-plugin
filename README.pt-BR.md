@@ -75,6 +75,10 @@ O LinkedIn nao tem API de agendamento, entao o plugin guarda uma fila local. Rod
 | `LINKEDIN_CLIENT_SECRET` | vazio | Client secret do seu app do LinkedIn (ou `client.json` na pasta de dados) |
 | `LINKEDIN_AUTH_BASE_URL` | site de login do LinkedIn | Aponta o login para um LinkedIn de mentira nos testes |
 | `LINKEDIN_REDIRECT_PORT` | `8765` | Porta local do retorno do login; precisa bater com a URL de redirecionamento do app |
+| `LINKEDIN_TRANSPORT` | `stdio` | `stdio` ou `streamable-http` (MCP por HTTP, para um agente em outro container) |
+| `LINKEDIN_HTTP_HOST` | `127.0.0.1` | Endereco em que o transporte HTTP escuta; fora do 127.0.0.1 exige `LINKEDIN_HTTP_ALLOWED_HOSTS` |
+| `LINKEDIN_HTTP_PORT` | `8780` | Porta do transporte HTTP |
+| `LINKEDIN_HTTP_ALLOWED_HOSTS` | vazio | Nomes de Host (com porta) aceitos pelo transporte HTTP, separados por virgula; nao ha login, entao deixe a porta numa rede privada |
 
 ## Testes
 

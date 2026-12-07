@@ -1,0 +1,11 @@
+.git
+.github
+**/.venv
+**/__pycache__
+data
+tests
+docs
+skills
+commands
+hooks
+*.md
