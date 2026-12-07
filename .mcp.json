@@ -2,7 +2,7 @@
   "mcpServers": {
     "linkedin": {
       "command": "uv",
-      "args": ["--directory", "${CLAUDE_PLUGIN_ROOT}/server", "run", "main.py"]
+      "args": ["--directory", "${CLAUDE_PLUGIN_ROOT}/server", "run", "--extra", "browser", "main.py"]
     }
   }
 }

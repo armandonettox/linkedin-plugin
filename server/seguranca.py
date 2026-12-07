@@ -84,10 +84,23 @@ def backend_atual() -> str:
     return "api"
 
 
+# Padroes de credencial conhecidos. Valem para qualquer agente, porque a conferencia e do servidor;
+# o hook do Claude Code (hooks/pre_publish_guard.py) usa os mesmos padroes, e um teste confere que sao iguais.
+PADROES_SEGREDO = (
+    re.compile(r"AQ[A-Za-z0-9_\-]{60,}"),
+    re.compile(r"Bearer\s+[A-Za-z0-9._\-]{20,}"),
+    re.compile(r"(?i)client_secret\s*[:=]\s*\S{8,}"),
+)
+
+
 def validar_texto(texto: str) -> str:
     """Confere o texto do post. Devolve o texto limpo ou levanta ValueError."""
     if not isinstance(texto, str) or not texto.strip():
         raise ValueError("o texto do post nao pode ficar vazio")
     if len(texto) > LIMITE_TEXTO:
         raise ValueError(f"o texto passa de {LIMITE_TEXTO} caracteres")
+    for padrao in PADROES_SEGREDO:
+        if padrao.search(texto):
+            # A mensagem nunca repete o trecho achado
+            raise ValueError("o texto parece conter uma credencial (token, Bearer ou client_secret); tire antes de postar")
     return texto.strip()

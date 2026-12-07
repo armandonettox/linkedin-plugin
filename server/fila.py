@@ -280,6 +280,8 @@ def listar_pedidos_pendentes() -> list:
 # Publicacao
 
 def _publicar(rascunho: dict, publicador) -> dict:
+    # Confere o texto de novo, na hora de sair: o arquivo do rascunho pode ter sido mexido depois de criado
+    seguranca.validar_texto(rascunho["text"])
     if rascunho["media_path"]:
         # Confere de novo: o arquivo pode ter mudado ou sumido desde o rascunho
         validar_midia(rascunho["kind"], rascunho["media_path"])
