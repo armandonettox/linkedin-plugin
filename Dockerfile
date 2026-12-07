@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
     DISPLAY=:99
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends xvfb x11vnc tini libatomic1 \
+    && apt-get install -y --no-install-recommends xvfb x11vnc novnc websockify tini libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir uv
 
@@ -20,11 +20,11 @@ RUN cd server && uv sync --frozen --no-dev --extra browser \
     && rm -rf /var/lib/apt/lists/*
 
 COPY server ./server
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/entrypoint.sh docker/login-novnc.sh /usr/local/bin/
 
 RUN useradd --create-home --uid 1000 plugin \
     && mkdir -p /data && chown plugin:plugin /data \
-    && chmod +x /usr/local/bin/entrypoint.sh
+    && chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/login-novnc.sh
 USER plugin
 
 ENV PATH="/app/server/.venv/bin:${PATH}"
