@@ -1,7 +1,9 @@
 """Servidor MCP do LinkedIn. As ferramentas registradas dependem do modo (seguranca.py)."""
 
+import asyncio
 import functools
 import os
+import threading
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -145,10 +147,37 @@ FERRAMENTAS = {
 }
 
 
+# Ferramentas que so leem: nao precisam esperar as que alteram a fila, os rascunhos ou o navegador
+SOMENTE_LEITURA = frozenset({"get_account", "auth_status", "list_drafts", "list_queue", "check_pending_publish"})
+
+_trava_das_ferramentas = threading.Lock()
+
+
+def em_thread(funcao, com_trava: bool = True):
+    """Roda a ferramenta numa thread, fora do laco assincrono do servidor MCP.
+
+    O FastMCP executa ferramenta sincrona dentro do proprio laco, e o Playwright sincrono (login, publicar e
+    agendar pelo navegador) recusa rodar ali. A trava mantem as ferramentas que alteram algo uma de cada vez,
+    como era quando rodavam no proprio laco; as de leitura passam direto.
+    """
+
+    @functools.wraps(funcao)
+    async def interna(*args, **kwargs):
+        def chamar():
+            if not com_trava:
+                return funcao(*args, **kwargs)
+            with _trava_das_ferramentas:
+                return funcao(*args, **kwargs)
+
+        return await asyncio.to_thread(chamar)
+
+    return interna
+
+
 def registrar_ferramentas(modo: str) -> None:
     """Registra so as ferramentas permitidas no modo. Ferramenta de fora nem existe."""
     for nome in seguranca.ferramentas_do_modo(modo):
-        mcp.tool(name=nome)(FERRAMENTAS[nome])
+        mcp.tool(name=nome)(em_thread(FERRAMENTAS[nome], com_trava=nome not in SOMENTE_LEITURA))
 
 
 registrar_ferramentas(seguranca.modo_atual())
