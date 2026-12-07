@@ -25,4 +25,4 @@ echo "baixando o Chromium do Playwright"
 
 # Confere que o servidor e o Playwright carregam
 uv run --frozen --no-dev --extra browser python -c "import mcp, playwright; print('instalacao conferida')"
-echo "pronto. Proximo passo: cadastrar $raiz/skills/instalar-no-openbot/scripts/iniciar-servidor.sh como servidor MCP (stdio)"
+echo "pronto. Proximo passo: cadastrar o servidor MCP (stdio) com o comando: sh $raiz/skills/instalar-no-openbot/scripts/iniciar-servidor.sh"

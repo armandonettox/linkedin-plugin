@@ -38,6 +38,10 @@ class SkillOpenBotTest(unittest.TestCase):
         self.assertIn("exec 3>&2", texto)
         self.assertIn("2>&3", texto)
 
+    def test_skill_cadastra_o_servidor_com_sh_e_nao_depende_do_bit_de_execucao(self):
+        texto = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("com o comando `sh` e um unico argumento", texto)
+
     def test_readme_tem_o_prompt_que_aponta_para_a_skill(self):
         for readme in ("README.md", "README.pt-BR.md"):
             with self.subTest(readme=readme):
