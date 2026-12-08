@@ -76,12 +76,26 @@ def create_draft(kind: str, text: str, link: str = "", media_path: str = "", pol
                  link_title: str = "") -> dict:
     """Cria um rascunho local. kind: text, image, link, document, poll ou video.
 
-    image, document e video exigem media_path (arquivo dentro da pasta de midia);
+    image, document e video exigem media_path (arquivo dentro da pasta de midia); use upload_media
+    para gerar esse caminho quando so se tem os bytes do arquivo, nao um caminho no servidor.
     link exige link https (link_title e opcional); poll exige poll_question e de 2 a 4 poll_options.
     Nesta versao a API publica text e link; os demais tipos ficam guardados como rascunho.
     """
     return fila.criar_rascunho(kind, text, link, media_path, poll_question, poll_options, poll_duration,
                                link_title=link_title)
+
+
+@tratar_erros
+def upload_media(kind: str, content_base64: str, extension: str = "") -> dict:
+    """Grava um arquivo enviado em base64 na pasta de midia do servidor e devolve o media_path.
+
+    Para quem fala com o servidor pela rede (MCP por HTTP) e nao tem como escrever direto na pasta
+    de midia dele: manda os bytes do arquivo aqui, em base64, e usa o media_path devolvido em create_draft.
+    kind: image, document ou video (mesmos tipos de create_draft). extension: com ponto (ex: .png,
+    .jpg, .jpeg, .gif, .pdf, .mp4); pode ficar vazia quando o tipo so aceita uma extensao
+    (document = .pdf, video = .mp4).
+    """
+    return fila.salvar_midia(kind, content_base64, extension)
 
 
 def list_drafts() -> dict:
@@ -97,8 +111,22 @@ def delete_draft(draft_id: str) -> dict:
 
 @tratar_erros
 def schedule_post(draft_id: str, publish_at: str) -> dict:
-    """Poe um rascunho na fila. publish_at em ISO 8601 com fuso (ex: 2026-12-01T09:00:00-03:00)."""
+    """Poe um rascunho na fila local. publish_at em ISO 8601 com fuso (ex: 2026-12-01T09:00:00-03:00).
+
+    So entra na agenda do proprio LinkedIn (visivel e cancelavel no site) quando, depois,
+    schedule_on_linkedin for chamado para esse rascunho.
+    """
     return fila.agendar(draft_id, publish_at)
+
+
+@tratar_erros
+def schedule_on_linkedin(draft_id: str) -> dict:
+    """Entrega ao LinkedIn um rascunho ja na fila local (schedule_post), com a data e hora de la.
+
+    So no backend de navegador e no modo direct. O post passa a aparecer na agenda do proprio
+    LinkedIn (visivel e cancelavel no site) e sai da fila local, para o run-due nao publicar de novo.
+    """
+    return fila.agendar_no_linkedin(draft_id, confirmado=True)
 
 
 def list_queue() -> dict:
@@ -136,6 +164,7 @@ FERRAMENTAS = {
     "start_login": start_login,
     "auth_status": auth_status,
     "create_draft": create_draft,
+    "upload_media": upload_media,
     "list_drafts": list_drafts,
     "delete_draft": delete_draft,
     "schedule_post": schedule_post,
@@ -144,6 +173,7 @@ FERRAMENTAS = {
     "request_publish": request_publish,
     "check_pending_publish": check_pending_publish,
     "publish_post": publish_post,
+    "schedule_on_linkedin": schedule_on_linkedin,
 }
 
 

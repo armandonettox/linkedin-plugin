@@ -35,18 +35,25 @@ class TestModo(unittest.TestCase):
 class TestFerramentasPorModo(unittest.TestCase):
     def test_draft_nao_tem_ferramenta_de_publicar(self):
         ferramentas = seguranca.ferramentas_do_modo("draft")
-        for nome in ("publish_post", "request_publish", "check_pending_publish"):
+        for nome in ("publish_post", "request_publish", "check_pending_publish", "schedule_on_linkedin"):
             self.assertNotIn(nome, ferramentas)
 
     def test_two_step_so_guarda_pedido(self):
         ferramentas = seguranca.ferramentas_do_modo("two-step")
         self.assertIn("request_publish", ferramentas)
         self.assertNotIn("publish_post", ferramentas)
+        self.assertNotIn("schedule_on_linkedin", ferramentas)
 
     def test_direct_publica(self):
         ferramentas = seguranca.ferramentas_do_modo("direct")
         self.assertIn("publish_post", ferramentas)
+        self.assertIn("schedule_on_linkedin", ferramentas)
         self.assertNotIn("request_publish", ferramentas)
+
+    def test_upload_media_existe_em_qualquer_modo(self):
+        for modo in ("draft", "two-step", "direct"):
+            with self.subTest(modo=modo):
+                self.assertIn("upload_media", seguranca.ferramentas_do_modo(modo))
 
     def test_modo_desconhecido_usa_as_ferramentas_do_draft(self):
         self.assertEqual(

@@ -11,6 +11,8 @@ Pastas: drafts/, queue/, pending/ (pedidos), approved/ (aprovados), published/, 
 """
 
 import argparse
+import base64
+import binascii
 import contextlib
 import json
 import os
@@ -31,6 +33,12 @@ EXTENSOES = {
     "image": {".png", ".jpg", ".jpeg", ".gif"},
     "document": {".pdf"},
     "video": {".mp4"},
+}
+# Limite de bytes por tipo, para nao encher o disco com um envio so
+TAMANHO_MAXIMO = {
+    "image": 20 * 1024 * 1024,
+    "document": 20 * 1024 * 1024,
+    "video": 200 * 1024 * 1024,
 }
 # Campos extras que cada tipo exige. O resto precisa ficar vazio.
 EXIGE = {
@@ -132,6 +140,42 @@ def validar_midia(tipo: str, caminho: str) -> str:
     if not resolvido.is_file():
         raise ValueError("o arquivo de midia nao existe")
     return str(resolvido)
+
+
+def salvar_midia(tipo: str, conteudo_base64: str, extensao: str = "") -> dict:
+    """Decodifica um arquivo em base64 e grava na pasta de midia, pronto para usar em media_path.
+
+    Existe porque quem chama o servidor pela rede (MCP por HTTP) nao tem como escrever direto
+    na pasta de midia do servidor; so pode mandar o conteudo. O nome do arquivo e sempre gerado
+    aqui (nunca vem de fora), para a pasta de midia nunca receber um caminho ou nome arbitrario.
+    """
+    if tipo not in EXTENSOES:
+        raise ValueError(f"tipo de midia invalido (use {', '.join(sorted(EXTENSOES))})")
+    permitidas = EXTENSOES[tipo]
+    ext = (extensao or "").strip().lower()
+    if ext and not ext.startswith("."):
+        ext = f".{ext}"
+    if not ext and len(permitidas) == 1:
+        ext = next(iter(permitidas))
+    if ext not in permitidas:
+        raise ValueError(f"extensao nao aceita para {tipo} (use {', '.join(sorted(permitidas))})")
+    if not isinstance(conteudo_base64, str) or not conteudo_base64.strip():
+        raise ValueError("falta o conteudo do arquivo em base64")
+    try:
+        bruto = base64.b64decode(conteudo_base64, validate=True)
+    except (ValueError, binascii.Error) as erro:
+        raise ValueError("conteudo base64 invalido") from erro
+    if not bruto:
+        raise ValueError("o arquivo decodificado ficou vazio")
+    limite = TAMANHO_MAXIMO[tipo]
+    if len(bruto) > limite:
+        raise ValueError(f"arquivo maior que o limite de {limite // (1024 * 1024)} MB para {tipo}")
+    pasta = seguranca.pasta_de_midia()
+    pasta.mkdir(parents=True, exist_ok=True)
+    caminho = (pasta / f"{_novo_id()}{ext}").resolve()
+    caminho.write_bytes(bruto)
+    media_path = validar_midia(tipo, str(caminho))
+    return {"media_path": media_path, "bytes": len(bruto)}
 
 
 def validar_enquete(pergunta: str, opcoes, duracao: str) -> dict:

@@ -175,6 +175,83 @@ class TestRascunhos(Base):
                     fila.carregar_rascunho(ruim)
 
 
+PNG_1X1 = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    b"\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+class TestSalvarMidia(Base):
+    """upload_media: quem chama o servidor pela rede manda o arquivo em base64, nao um caminho."""
+
+    def test_grava_e_devolve_caminho_dentro_da_pasta_de_midia(self):
+        import base64
+
+        resultado = fila.salvar_midia("image", base64.b64encode(PNG_1X1).decode(), extensao=".png")
+        caminho = Path(resultado["media_path"])
+        self.assertTrue(caminho.is_relative_to(self.midia.resolve()))
+        self.assertEqual(caminho.read_bytes(), PNG_1X1)
+        self.assertEqual(resultado["bytes"], len(PNG_1X1))
+
+    def test_devolve_caminho_pronto_para_criar_rascunho(self):
+        import base64
+
+        resultado = fila.salvar_midia("image", base64.b64encode(PNG_1X1).decode(), extensao=".png")
+        draft_id = fila.criar_rascunho("image", "post com foto", media_path=resultado["media_path"])["id"]
+        self.assertEqual(fila.carregar_rascunho(draft_id)["media_path"], resultado["media_path"])
+
+    def test_tipo_com_uma_unica_extensao_nao_exige_extensao_explicita(self):
+        import base64
+
+        resultado = fila.salvar_midia("document", base64.b64encode(b"conteudo").decode())
+        self.assertTrue(resultado["media_path"].endswith(".pdf"))
+
+    def test_tipo_com_varias_extensoes_exige_escolha_explicita(self):
+        import base64
+
+        with self.assertRaises(ValueError):
+            fila.salvar_midia("image", base64.b64encode(PNG_1X1).decode())
+
+    def test_tipo_invalido_e_recusado(self):
+        import base64
+
+        with self.assertRaises(ValueError):
+            fila.salvar_midia("texto", base64.b64encode(b"x").decode())
+
+    def test_extensao_fora_do_tipo_e_recusada(self):
+        import base64
+
+        with self.assertRaises(ValueError):
+            fila.salvar_midia("document", base64.b64encode(b"x").decode(), extensao=".exe")
+
+    def test_base64_invalido_e_recusado(self):
+        with self.assertRaises(ValueError):
+            fila.salvar_midia("image", "isto nao e base64 valido!!", extensao=".png")
+
+    def test_conteudo_vazio_e_recusado(self):
+        for vazio in ("", "   "):
+            with self.subTest(valor=vazio):
+                with self.assertRaises(ValueError):
+                    fila.salvar_midia("image", vazio, extensao=".png")
+
+    def test_arquivo_maior_que_o_limite_e_recusado(self):
+        import base64
+
+        grande = base64.b64encode(b"0" * (fila.TAMANHO_MAXIMO["image"] + 1)).decode()
+        with self.assertRaises(ValueError):
+            fila.salvar_midia("image", grande, extensao=".png")
+
+    def test_nome_do_arquivo_e_sempre_gerado_aqui_nunca_vem_de_fora(self):
+        # Nao ha parametro de nome de arquivo nem de caminho: salvar_midia nao aceita um deles
+        import base64
+        import inspect
+
+        parametros = set(inspect.signature(fila.salvar_midia).parameters)
+        self.assertEqual(parametros, {"tipo", "conteudo_base64", "extensao"})
+        resultado = fila.salvar_midia("image", base64.b64encode(PNG_1X1).decode(), extensao=".png")
+        self.assertRegex(Path(resultado["media_path"]).stem, r"\A[a-f0-9]{16}\Z")
+
+
 class TestAgendamento(Base):
     def test_agenda_data_futura_com_fuso(self):
         draft_id = self.rascunho()

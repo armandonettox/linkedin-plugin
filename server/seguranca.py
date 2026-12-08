@@ -26,6 +26,7 @@ FERRAMENTAS_BASE = (
     "start_login",
     "auth_status",
     "create_draft",
+    "upload_media",
     "list_drafts",
     "delete_draft",
     "schedule_post",
@@ -36,7 +37,9 @@ FERRAMENTAS_BASE = (
 FERRAMENTAS_POR_MODO = {
     "draft": FERRAMENTAS_BASE,
     "two-step": FERRAMENTAS_BASE + ("request_publish", "check_pending_publish"),
-    "direct": FERRAMENTAS_BASE + ("publish_post",),
+    # schedule_on_linkedin so aqui: a ferramenta chama agendar_no_linkedin com confirmado=True,
+    # que so e seguro quando o modo ja e direct (ver a checagem em fila.agendar_no_linkedin)
+    "direct": FERRAMENTAS_BASE + ("publish_post", "schedule_on_linkedin"),
 }
 
 
