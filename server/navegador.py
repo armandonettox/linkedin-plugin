@@ -355,11 +355,26 @@ class SessaoPlaywright:
                 ultimo = erro
         if ultimo:
             raise ultimo
+        self._fechar_lista_de_horario()
         confirmar = self._pagina.get_by_role("button", name=BOTAO_CONFIRMAR)
         self._esperar("o botao Confirmar do agendamento", lambda: confirmar.first.click(timeout=ESPERA_DA_PAGINA_MS // 3))
         self._esperar("o fim da janela de agendar", lambda: confirmar.first.wait_for(state="hidden", timeout=ESPERA_DA_PAGINA_MS))
         self._pagina.wait_for_timeout(500)
         self._conferir_resumo(quando)
+
+    def _fechar_lista_de_horario(self) -> None:
+        """Fecha a lista de sugestao de horario, que fica flutuando por cima do botao Confirmar.
+
+        Tab e Enter deixam essa lista aberta; so clicar na opcao ja marcada (a que o site
+        selecionou sozinho ao digitar) a fecha de verdade. Sem isso o clique em Confirmar
+        trava esperando o botao ficar livre de sobreposicao.
+        """
+        opcao = self._pagina.locator('[role="menu"] [role="menuitemradio"][aria-checked="true"]')
+        if opcao.count():
+            try:
+                opcao.first.click(timeout=2000)
+            except Exception:
+                pass
 
     def _conferir_resumo(self, quando) -> None:
         resumo = self._ler_resumo_da_agenda()
